@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 
-export default function BackToTop() {
+export default function BackToTop({ hidden = false }) {
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
@@ -16,7 +16,7 @@ export default function BackToTop() {
 
   return (
     <AnimatePresence>
-      {visible && (
+      {visible && !hidden && (
         <motion.button
           initial={{ opacity: 0, y: 20, scale: 0.8 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -27,8 +27,9 @@ export default function BackToTop() {
           whileTap={{ scale: 0.9 }}
           style={{
             position: 'fixed',
-            bottom: 28,
-            left: 28,
+            // Centred just above SIVA AI's chat button (sizes in chat/ChatBot.css).
+            bottom: 'calc(var(--chat-edge, 28px) + var(--chat-fab-size, 54px) + 14px)',
+            left: 'calc(var(--chat-edge, 28px) + (var(--chat-fab-size, 54px) - 42px) / 2)',
             zIndex: 80,
             width: 42,
             height: 42,

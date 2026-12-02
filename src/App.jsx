@@ -12,6 +12,7 @@ import WordIntro from './components/WordIntro'
 import LoadingScreen from './components/LoadingScreen'
 import BackToTop from './components/BackToTop'
 import SocialFAB from './components/SocialFAB'
+import ChatBot from './components/chat/ChatBot'
 import WelcomeTour from './components/WelcomeTour'
 import Navbar from './components/layout/Navbar'
 import Footer from './components/layout/Footer'
@@ -221,6 +222,7 @@ export default function App() {
   const { theme, toggle } = useTheme()
   const { isWordIntro, isLoading, contentReady, onWordIntroComplete, onLoadingExitComplete } = usePageLoad()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
   const location = useLocation()
   const showFeedback = location.pathname !== '/contact'
 
@@ -286,7 +288,10 @@ export default function App() {
           <FeedbackPanel open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
           {location.pathname === '/' && <SmartToast />}
           <EasterEgg />
-          <BackToTop />
+          {/* Back to top shares the bottom-left corner with SIVA AI's button,
+              sitting just above it, and steps aside while the chat is open. */}
+          <BackToTop hidden={chatOpen} />
+          <ChatBot open={chatOpen} onOpenChange={setChatOpen} />
           <SocialFAB />
           {/* First-visit welcome tour — home page only, after the intro/loading
               (this block is gated by contentReady) and the hero has settled. */}

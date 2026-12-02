@@ -1,7 +1,8 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import fs from 'fs'
 import path from 'path'
+import process from 'process'
 
 /* ── Auto-scan public/gallery/ subfolders and write src/data/gallery.json ──
    Drop images into public/gallery/<category>/ — no manual JSON editing needed.
@@ -80,9 +81,33 @@ function emergencyConfigCheck() {
   }
 }
 
-export default defineConfig({
+/* SIVA AI (src/components/chat) — the Cloudflare Worker only answers requests
+   from the live site's origin, so `pnpm dev` sends the chat to /api/siva-ai and
+   this proxy forwards it with the site's Origin. Dev server only; builds call
+   the Worker directly. */
+const SITE_ORIGIN = 'https://sivashanmugavadivel.in'
+const SIVA_AI_URL = 'https://siva-ai-backend.sshanmuga71.workers.dev/'
+
+function sivaAiDevProxy(mode) {
+  const target = new URL(loadEnv(mode, process.cwd(), 'VITE_').VITE_SIVA_AI_URL || SIVA_AI_URL)
+  return {
+    '/api/siva-ai': {
+      target: target.origin,
+      changeOrigin: true,
+      rewrite: () => target.pathname,
+      configure: (proxy) => {
+        proxy.on('proxyReq', (proxyReq) => proxyReq.setHeader('Origin', SITE_ORIGIN))
+      },
+    },
+  }
+}
+
+export default defineConfig(({ mode }) => ({
   plugins: [react(), galleryAutoScan(), emergencyConfigCheck()],
   base: '/',
+  server: {
+    proxy: sivaAiDevProxy(mode),
+  },
   build: {
     rolldownOptions: {
       /* emergency.html is the QR / NFC landing page: its own entry, so it loads
@@ -93,4 +118,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
