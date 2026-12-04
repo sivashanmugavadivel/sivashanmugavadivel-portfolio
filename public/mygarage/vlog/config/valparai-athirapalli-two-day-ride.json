@@ -1,0 +1,91 @@
+{
+  "_readme": [
+    "TWO DAYS — Valparai and Athirapalli with a friend, 10–11 Oct 2026.",
+    "Written from the itinerary; the rest is yours to fill.",
+    "",
+    "STILL TO FILL:",
+    "  1. created  — DONE (4 Dec 2026). This is what fixes the vlog's place in",
+    "                the list (oldest first), so leave it alone from here.",
+    "  2. video    — DONE: '2 Days. 1 Night. Endless Memories'. Swap in another",
+    "                link if a different clip should be the hero and card poster.",
+    "                Clip titles below are the YouTube titles, hashtags dropped.",
+    "  3. duration / views — typed by hand. Blank hides each badge.",
+    "  3b. instagram — the four posts are captioned just \"Valparai & Athirapalli\":",
+    "                Instagram serves no caption without a login, and an",
+    "                uncaptioned print leaves an empty band. Replace each with",
+    "                the post's real caption.",
+    "  4. description — written from the stops and times you gave. Add your",
+    "                friend's name, the bikes, and anything that happened on the",
+    "                way; a { \"quote\": …, \"cite\": … } block makes a pull quote.",
+    "  5. images   — drop frame grabs in public/mygarage/vlog/images/valparai-",
+    "                athirapalli/ and list them as 'mygarage/vlog/images/<file>'.",
+    "                While empty, the Frame Grabs section does not appear.",
+    "  6. videos / instagram / posts — extra clips, reel links, blog slugs. Empty",
+    "                means those sections stay off the page.",
+    "",
+    "THE ROUTE comes from rideId below, which points at",
+    "public/mygarage/rideandroute/r8-valparai-athirapalli.json.",
+    "",
+    "SAFE TO DELETE: any field you don't want. Empty arrays and blank strings",
+    "just remove that part of the page — nothing breaks."
+  ],
+
+  "created": "2026-12-04",
+  "date": "2026-10-10",
+
+  "video": "https://youtube.com/shorts/gS6-CJVc5KE",
+
+  "id": "valparai-athirapalli-two-day-ride",
+  "title": "Two Days to Valparai & Athirapalli",
+  "subtitle": "A two-day ride with a friend — over the Valparai ghat to Athirapalli, home by the Thrissur coast",
+  "excerpt": "Tea at Pollachi, the Valparai ghat, tea again at Malakkappara and into Athirapalli by 5 PM. A night there, then Vazhachal, Thumboormuzhi and Snehatheeram Beach before the long way home through Palakkad.",
+
+  "duration": "",
+  "views": "",
+  "category": "Ride Stories",
+  "tags": ["Two-Day Ride", "Valparai", "Athirapalli", "Kerala", "Ride With Friends", "Bear 650"],
+  "featured": false,
+
+  "clip": "",
+
+  "rideId": "valparai-athirapalli-2026",
+
+  "description": [
+    "Two days, one friend, and a loop that crosses into Kerala over the hills and comes back across the plains.",
+    { "heading": "Day one — Kangayam to Athirapalli" },
+    "Out of Kangayam to Pollachi for the first tea of the day, then up the ghat to Valparai, stopping wherever the view asked for it. Over the top to Malakkappara for another tea, and down the forest road to Athirapalli, in by 5 PM.",
+    { "heading": "A night at Athirapalli" },
+    "The night stop, and the turn of the trip.",
+    { "heading": "Day two — the waterfalls and the coast" },
+    "Vazhachal Falls at 10 AM, then the hanging bridge at Thumboormuzhi, then out to the sea at Snehatheeram Beach — the end of the line.",
+    { "heading": "The way home" },
+    "Back by a different road: Thrissur, Palakkad, Sulur, Palladam, Kangayam, and home.",
+    { "quote": "2 Days. 1 Night. Endless Memories.", "cite": "@sivashanmugavadivel" }
+  ],
+
+  "images": [],
+
+  "videos": [
+    {
+      "url": "https://youtube.com/shorts/OczRTFT5svk",
+      "title": "Valparai Scenic Ride 🏍️🌿 | Royal Enfield Bear 650"
+    },
+    {
+      "url": "https://youtube.com/shorts/9utguI1-WAo",
+      "title": "Valparai Ride on Bear 650 🏍️ | 40 Hairpin Bends & Tea Gardens"
+    },
+    {
+      "url": "https://youtube.com/shorts/g5tKMIkfNrM",
+      "title": "Kerala's Hidden Beauty 🌿🌊 | Thumboormuzhi to Snehatheeram Beach"
+    }
+  ],
+
+  "instagram": [
+    { "url": "https://www.instagram.com/p/DeUa-uYD5rE/",    "caption": "Valparai & Athirapalli" },
+    { "url": "https://www.instagram.com/reel/DeZvG-jvpa0/", "caption": "Valparai & Athirapalli" },
+    { "url": "https://www.instagram.com/reel/DebSxIEPRgd/", "caption": "Valparai & Athirapalli" },
+    { "url": "https://www.instagram.com/p/DeyrByUkRlx/",    "caption": "Valparai & Athirapalli" }
+  ],
+
+  "posts": []
+}

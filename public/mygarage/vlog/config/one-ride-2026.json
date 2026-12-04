@@ -1,0 +1,80 @@
+{
+  "_readme": [
+    "ONE RIDE 2026 — Royal Enfield's One Ride, 20 Sep 2026, to Athirapalli.",
+    "",
+    "STILL TO FILL:",
+    "  1. created  — DONE (4 Dec 2026). This is what fixes the vlog's place in",
+    "                the list (oldest first), so leave it alone from here.",
+    "  2. video    — DONE: the ONE RIDE 2026 short. Swap in another link if a",
+    "                different clip should be the hero and card poster.",
+    "  3. duration / views — typed by hand. Blank hides each badge.",
+    "  4. instagram — the four reels are captioned just \"One Ride 2026\":",
+    "                Instagram serves no caption without a login, and an",
+    "                uncaptioned print leaves an empty band. Replace each with",
+    "                the reel's real caption.",
+    "  5. images   — drop frame grabs in public/mygarage/vlog/images/one-ride-",
+    "                2026/ and list them as 'mygarage/vlog/images/<file>'.",
+    "",
+    "Clip titles are the YouTube titles, hashtags dropped.",
+    "",
+    "THE ROUTE comes from rideId below, which points at",
+    "public/mygarage/rideandroute/r3-one-ride-2026.json."
+  ],
+
+  "created": "2026-12-04",
+  "date": "2026-09-20",
+
+  "video": "https://youtube.com/shorts/IlOuaMn01Nk",
+
+  "id": "one-ride-2026",
+  "title": "One Ride 2026 — Valparai to Athirapalli",
+  "subtitle": "Royal Enfield's One Ride, ridden over the Valparai ghat into Kerala",
+  "excerpt": "Royal Enfield's 15th One Ride, on the Bear 650 — out through Pollachi, up to the Valparai tea estates, and along the forest road to Athirapalli.",
+
+  "duration": "",
+  "views": "",
+  "category": "Ride Stories",
+  "tags": ["One Ride 2026", "Royal Enfield", "Valparai", "Athirapalli", "Kerala", "Bear 650"],
+  "featured": false,
+
+  "clip": "",
+
+  "rideId": "one-ride-2026",
+
+  "description": [
+    "One Ride is Royal Enfield's worldwide ride day — Sunday 20 September in 2026, the 15th edition, every rider out on the same day under one line: Every Rider. Every Road. Everywhere. There is no set course. This year the road went to Kerala.",
+    { "heading": "The kit" },
+    "It starts before the ride, with the One Ride kit.",
+    { "heading": "Valparai" },
+    "Out of Kariya Kattu Valasu through Dharapuram and Pollachi, then up the ghat to Valparai and its tea estates — a view worth stopping for.",
+    { "heading": "Valparai to Athirapalli" },
+    "From Valparai the forest road runs on through Malakkappara and down to Athirapalli.",
+    { "quote": "The journey was the memory.", "cite": "@sivashanmugavadivel" }
+  ],
+
+  "images": [],
+
+  "videos": [
+    {
+      "url": "https://youtube.com/shorts/HkpuaUYHLLk",
+      "title": "Valparai Tea Estates 🌿 | A View Worth Stopping"
+    },
+    {
+      "url": "https://youtube.com/shorts/WBNRcNw87ek",
+      "title": "Valparai to Athirappilly 🏍️ | The Journey Was the Memory"
+    },
+    {
+      "url": "https://youtube.com/shorts/q1aARocsuZA",
+      "title": "Valparai to Athirappilly 🏍️🌿 | The Journey Was the Memory ❤️"
+    }
+  ],
+
+  "instagram": [
+    { "url": "https://www.instagram.com/reel/DdiXcOfoOb9/", "caption": "One Ride 2026" },
+    { "url": "https://www.instagram.com/reel/DdpAYrlR56E/", "caption": "One Ride 2026" },
+    { "url": "https://www.instagram.com/reel/Ddq3e0-IQ5u/", "caption": "One Ride 2026" },
+    { "url": "https://www.instagram.com/reel/DdvpX1uxEU-/", "caption": "One Ride 2026" }
+  ],
+
+  "posts": []
+}

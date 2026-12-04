@@ -1,29 +1,56 @@
 {
+  "_comment": "Home to Chennai, ridden 22 Nov 2026 by the Tiruchy road. Was planned via Salem; ridden via Karur and Tiruchy instead. Field notes live in src/data/rides.js.",
+
+  "_verified": [
+    "ROUTE as ridden: Kangayam → Karur → Tiruchy → Perambalur → Villupuram →",
+    "Tindivanam → Chengalpattu → Tambaram → Keelkattalai (Chennai).",
+    "",
+    "COORDINATES from OpenStreetMap — the Karur, Perambalur, Tindivanam and",
+    "Chengalpattu town nodes, the Tiruchirappalli city node, Tambaram station",
+    "and the Keelkattalai suburb node. Villupuram is the town centre",
+    "(11.9401, 79.4861); OSM only returned district centroids for it.",
+    "",
+    "DISTANCE is the router's figure for this exact chain — 466.7 km, 6h 52m",
+    "of moving time, OSRM, the same router the detail map draws with. By leg:",
+    "",
+    "  home → Karur               59.0      Villupuram → Tindivanam    38.5",
+    "  Karur → Tiruchy            89.5      Tindivanam → Chengalpattu  67.0",
+    "  Tiruchy → Perambalur       57.1      Chengalpattu → Tambaram    33.5",
+    "  Perambalur → Villupuram   109.9      Tambaram → Keelkattalai    12.3"
+  ],
+
+  "_todo": [
+    "distance / time — 467 KM is the ROUTER's answer, not an odometer reading.",
+    "        Swap in the real figures when you have them. The name still says",
+    "        450 KM; change it too if the odometer disagrees.",
+    "rating / photos / videoId / stats — still to fill in."
+  ],
+
   "order": 30,
   "id": "r2",
 
   "name": "The 450 KM Run",
-  "subtitle": "Home (Kariya Kattu Valasu), Kangayam → Erode → Salem → Ulundurpet → Chennai",
-  "mode": "planned",
+  "subtitle": "Home (Kariya Kattu Valasu) → Karur → Tiruchy → Perambalur → Villupuram → Tindivanam → Chengalpattu → Tambaram → Keelkattalai",
+  "mode": "completed",
 
-  "distance": "450 KM",
+  "distance": "467 KM",
   "time": null,
-  "date": "Planned",
+  "date": "22 Nov 2026",
   "rating": null,
 
   "fromPlace": "Kariya Kattu Valasu",
   "fromCity": "Kangayam",
-  "destPlace": "Chennai",
+  "destPlace": "Keelkattalai",
   "destCity": "Chennai",
   "states": ["Tamil Nadu"],
   "color": "#f97316",
 
-  "description": "The long haul from home to Chennai.",
-  "story": "Not ridden yet. The full stretch from home to Chennai in one go — the longest planned so far.",
-  "highlights": ["Longest Planned Ride", "Salem Highway", "One-day Attempt"],
-  "via": ["Erode", "Salem", "Ulundurpet"],
+  "description": "The long haul from home to Chennai — east to Karur and Tiruchy, then north up the highway to the city.",
+  "story": "The full stretch from home to Chennai. East out of Kangayam to Karur and on to Tiruchy, then north up the Trichy–Chennai highway — Perambalur, Villupuram, Tindivanam, Chengalpattu — and in through Tambaram to Keelkattalai. Ridden on 22 November 2026, and the longest one-way ride on the Bear so far.",
+  "highlights": ["Kangayam to Chennai", "Tiruchy", "Trichy–Chennai Highway", "Longest One-way Ride"],
+  "via": ["Karur", "Tiruchy", "Perambalur", "Villupuram", "Tindivanam", "Chengalpattu", "Tambaram"],
 
-  "mapCenter": [12.0, 79.0],
+  "mapCenter": [11.9, 78.9],
   "mapZoom": 8,
 
   "videoId": null,
@@ -31,7 +58,14 @@
   "stats": null,
 
   "stops": [
-    { "id": "kangayam", "label": "Kariya Kattu Valasu", "lat": 11.035075, "lng": 77.618430, "home": true, "dir": "left" },
-    { "id": "chennai", "label": "Chennai", "lat": 13.0827, "lng": 80.2707, "dir": "right" }
+    { "id": "kangayam",     "label": "Kariya Kattu Valasu", "icon": "home",    "lat": 11.035075,  "lng": 77.618430,  "home": true, "dir": "left" },
+    { "id": "karur",        "label": "Karur",               "icon": "",        "lat": 10.9596041, "lng": 78.0807797, "dir": "right" },
+    { "id": "trichy",       "label": "Tiruchy",             "icon": "",        "lat": 10.8071144, "lng": 78.6880939, "dir": "left" },
+    { "id": "perambalur",   "label": "Perambalur",          "icon": "",        "lat": 11.2356695, "lng": 78.8688353, "dir": "right" },
+    { "id": "villupuram",   "label": "Villupuram",          "icon": "",        "lat": 11.9401,    "lng": 79.4861,    "dir": "left" },
+    { "id": "tindivanam",   "label": "Tindivanam",          "icon": "",        "lat": 12.2261678, "lng": 79.6515049, "dir": "right" },
+    { "id": "chengalpattu", "label": "Chengalpattu",        "icon": "",        "lat": 12.6840886, "lng": 79.9836371, "dir": "left" },
+    { "id": "tambaram",     "label": "Tambaram",            "icon": "",        "lat": 12.9257923, "lng": 80.1179194, "dir": "left" },
+    { "id": "keelkattalai", "label": "Keelkattalai",        "icon": "finish",  "lat": 12.9548473, "lng": 80.1852685, "dir": "right" }
   ]
 }
