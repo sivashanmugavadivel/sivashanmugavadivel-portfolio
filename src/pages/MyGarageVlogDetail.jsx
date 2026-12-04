@@ -518,8 +518,8 @@ export default function MyGarageVlogDetail() {
 
   /* Photos from the ride's Google Photos album, loaded live (see
      ../data/googlePhotos.js). They join the vlog's own frame grabs, after
-     them, in the strip and in the full-size viewer: cropped to the tile's 3:2
-     for the strip, full shape for the viewer. An album that fails to load adds
+     them, in the strip and in the full-size viewer, uncropped in both: the
+     strip's copy is scaled to its height. An album that fails to load adds
      nothing — the "View the full album" link still goes to it. */
   const album = useGoogleAlbum(vlog?.album, ALBUM_PICK)
   const images = vlog
@@ -527,14 +527,26 @@ export default function MyGarageVlogDetail() {
       ...vlog.images,
       ...album.photos.map((p, k) => ({
         id: `ga-${p.id}`,
-        src: sized(p.url, 540, 360, true),
+        src: sized(p.url, 1600, 480),
         full: sized(p.url, 2048),
+        ratio: p.width > 0 && p.height > 0 ? p.width / p.height : 0,
         caption: '',
         at: '',
         alt: `${vlog.title} — photo ${k + 1}`,
       })),
     ]
     : []
+
+  /* Each strip tile takes its photo's shape, width over height, by id. An
+     album photo starts from the size the album gives; any photo is measured
+     once it loads, which is how frame grabs (no size given) get theirs. Until
+     then a tile is 3:2. */
+  const [ratios, setRatios] = useState({})
+  const measured = (id, img) => {
+    const r = img.naturalWidth / img.naturalHeight
+    if (!(r > 0)) return
+    setRatios(m => (Math.abs((m[id] || 0) - r) < 0.01 ? m : { ...m, [id]: r }))
+  }
 
   /* ── ambient motion behind the title ────────────────────────────────────
      A local silent mp4 (`clip`) is the cheap way to do this: ~0.3 MB and no
@@ -1030,6 +1042,7 @@ export default function MyGarageVlogDetail() {
                   <figure
                     key={`${p.id}-${i}`}
                     className="vd-pl"
+                    style={{ '--ar': ratios[p.id] || p.ratio || 1.5 }}
                     onClick={() => setLightbox(i % images.length)}
                     role="button"
                     tabIndex={0}
@@ -1040,7 +1053,7 @@ export default function MyGarageVlogDetail() {
                       }
                     }}
                   >
-                    <img src={p.src} alt={p.alt} loading="lazy" />
+                    <img src={p.src} alt={p.alt} loading="lazy" onLoad={e => measured(p.id, e.currentTarget)} />
                     <span className="vd-plzoom" aria-hidden>⤢</span>
                     {/* no caption and no timestamp → no band, rather than an
                         empty gradient over the bottom of every photo */}
@@ -1687,8 +1700,14 @@ function PageStyles() {
       }
       .vd-reelstrip::before { top: 0 } .vd-reelstrip::after { bottom: 0 }
       .vd-reeltrack { display: flex; gap: 14px; will-change: transform; }
+      /* one height for the strip; each tile is as wide as its photo's shape
+         (--ar, width over height, set per tile) needs, so nothing is cut.
+         Tall enough that an upright phone photo (9:16) is still a picture,
+         not a sliver: 180px wide at full height. */
       .vd-pl {
-        flex: 0 0 auto; width: clamp(176px,22vw,258px); border-radius: 4px; overflow: hidden;
+        --pl-h: clamp(200px,24vw,320px);
+        flex: 0 0 auto; height: var(--pl-h); width: calc(var(--pl-h) * var(--ar, 1.5));
+        border-radius: 4px; overflow: hidden;
         position: relative; border: 1px solid ${BD}; background: #000; margin: 0;
         cursor: zoom-in; transition: .5s cubic-bezier(.16,1,.3,1);
       }
@@ -1703,7 +1722,7 @@ function PageStyles() {
         transition: opacity .3s, transform .3s cubic-bezier(.16,1,.3,1);
       }
       .vd-pl:hover .vd-plzoom, .vd-pl:focus-visible .vd-plzoom { opacity: 1; transform: none; }
-      .vd-pl img { width: 100%; aspect-ratio: 3/2; object-fit: cover; display: block;
+      .vd-pl img { width: 100%; height: 100%; object-fit: cover; display: block;
         filter: saturate(.85) contrast(1.05); transition: .6s cubic-bezier(.16,1,.3,1); }
       .vd-pl:hover { transform: translateY(-8px) scale(1.03); z-index: 3;
         box-shadow: 0 22px 44px -12px rgba(0,0,0,.9); }
