@@ -22,8 +22,16 @@
  *         "alt":      "…",                              // optional; falls back to caption
  *         "link":     "https://…"                       // optional; makes the polaroid clickable
  *       }
- *     ]
+ *     ],
+ *     "albumPick": 8                    // optional; see RIDE ALBUMS below
  *   }
+ *
+ * RIDE ALBUMS
+ *   Every ride with an `album` (a Google Photos share link — see
+ *   ./googlePhotos.js) adds photos to the strip as well, loaded live when the
+ *   page opens: `albumPick` of them per album (default 8), spread evenly
+ *   through it, captioned with the ride's name, place and date, after the
+ *   `photos` above and in the ride list's order. 0 turns that off.
  *
  * To swap the samples for real photos: drop the files into
  * public/mygarage/gallery/ and change each `src` to its path relative to
@@ -32,6 +40,7 @@
  */
 
 import garageCfg from './garage.config.json'
+import { ridesInOrder } from './rides'
 
 const BASE = import.meta.env.BASE_URL
 
@@ -66,3 +75,13 @@ export const galleryPhotos = (gallery.photos ?? [])
   }))
 
 export const galleryCount = galleryPhotos.length
+
+/** Photos per ride album in the strip — see RIDE ALBUMS above. */
+export const galleryAlbumPick = Number.isFinite(gallery.albumPick)
+  ? Math.max(0, Math.round(gallery.albumPick))
+  : 8
+
+/** The rides whose albums feed the strip, completed first like every ride list. */
+export const galleryAlbumRides = galleryAlbumPick
+  ? ridesInOrder().filter(r => r.album)
+  : []

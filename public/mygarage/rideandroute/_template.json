@@ -40,6 +40,8 @@
 
   "videoId": null,
   "photos": [],
+  "_album": "The ride's Google Photos album, as a SHARE link: Google Photos → the album → Share → Create link → paste it here. Its photos load live onto the ride page, the vlog that points at this ride, and the Ride Gallery on /mygarage, each with a 'View the full album' link. Leave it empty for no album.",
+  "album": "",
   "stats": null,
 
   "_stops": "Start → any stops to route through → end. Two or more puts the ride on both maps; fewer means no route to draw. `dir` is which side the pin's label sits on. `icon` is what kind of place it is — temple, home, office, showroom, restaurant, hotel, shop, beach, fuel, waterfall, fort, station… (full list: PLACE_ICONS in pages/GarageV7RideDetail.jsx). An emoji works verbatim. Omit it and the stop gets a lettered pin instead. \"dest\": true marks THE POINT OF THE RIDE on a loop — the turnaround. Ignored on a one-way ride, where the destination is just the last stop.",

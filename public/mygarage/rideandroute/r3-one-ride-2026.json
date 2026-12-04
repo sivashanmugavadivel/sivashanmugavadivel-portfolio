@@ -75,6 +75,7 @@
 
   "videoId": null,
   "photos": [],
+  "album": "https://photos.google.com/share/AF1QipNGfwbFcAV1llptcvm9aHV4PtfzEoMv4y3jwX6w6QQqMQjZtuPkKcpEU81pCu7thA?key=SlBsWVRMSkpxN0ZjV3RHQVlOelNHUWJ1SnJiRzJR",
   "stats": null,
 
   "_stops": "A loop, back the same way: stops 1/9, 2/8, 3/7 and 4/6 are deliberately identical — same id, icon and dir — so each pair lands as one pin, the convention r7 uses. Dharapuram is `dharapuram-town` and NOT `dharapuram`: that id belongs to the Senthur Motors showroom in r1 and r6, and `mapCities` dedups by id.",

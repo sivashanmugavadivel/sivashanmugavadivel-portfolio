@@ -84,6 +84,11 @@
  *                                             //   routes. Pulls in the real route,
  *                                             //   its map coordinates and its colour.
  *
+ *     "album":    "https://photos.app.goo.gl/…",
+ *                 // optional; a Google Photos SHARE link. Its photos load live
+ *                 // into the Frame Grabs strip. Usually left out: a vlog takes
+ *                 // its ride's `album`, so the link is written once, on the ride.
+ *
  *     "description": [                        // optional; the write-up, in blocks
  *       "A paragraph.",                       //   string          → paragraph
  *       { "heading": "Getting there" },       //   { heading }     → subhead
@@ -168,6 +173,7 @@
 import cfg from './config.json'
 import garageCfg from './garage.config.json'
 import { routes } from './garage'
+import { albumLinkOf } from './googlePhotos'
 
 const BASE = import.meta.env.BASE_URL
 
@@ -497,6 +503,8 @@ function build(item, slug) {
     instagram: (item.instagram ?? []).map(igEntry).filter(Boolean),
     postSlugs: item.posts ?? [],
     ride,
+    /* the vlog's own album, else its ride's — see ./googlePhotos.js */
+    album: albumLinkOf(item.album) || ride?.album || '',
 
     cover,
   }

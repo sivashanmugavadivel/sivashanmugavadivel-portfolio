@@ -70,6 +70,7 @@
 
   "videoId": null,
   "photos": [],
+  "album": "https://photos.google.com/share/AF1QipOw6V5KLti35kQLdQ9f4VRS30ZAQ6UGTzCznA4RVpP47NrBYELo8h-nf6Mo1rMdxA?key=cnNCSXNKTkh0T0FjOEtJS19rLU9nVnBXV2l3Nk9R",
   "_stats": "What the day actually was, until odometer figures join it. Keys render as labels, camelCase split into words: nightStay → NIGHT STAY.",
   "stats": {
     "days": "2",

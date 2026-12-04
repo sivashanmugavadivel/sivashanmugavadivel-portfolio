@@ -19,6 +19,8 @@ import Lightbox from 'yet-another-react-lightbox'
 import 'yet-another-react-lightbox/styles.css'
 import { routes, ridesInOrder, RIDE_MODES } from '../data/garage'
 import { labelFromSeconds, placeLabel, routeLabel } from '../data/rides'
+import { sized } from '../data/googlePhotos'
+import { useGoogleAlbum } from '../hooks/useGoogleAlbums'
 import OrganizerMark from '../components/garage/OrganizerMark'
 import {
   groupByScene, SCENE_ART, SCENE_DEFS, SCENE_CSS,
@@ -56,6 +58,11 @@ const MODE_COLOR = Object.fromEntries(RIDE_MODES.map(m => [m.key, m.color]))
  */
 const statRows = ride => Object.entries(ride.stats ?? {})
   .filter(([k]) => !(k === 'registration' && ride.compliments?.length))
+
+/* How many photos from the ride's Google Photos album fill the Photos grid,
+   spread evenly through the album. Three rows of four on a wide screen; the
+   rest are a tap away on "View the full album". */
+const RIDE_ALBUM_PICK = 12
 
 // ─── Tokens ───────────────────────────────────────────────────────────────────
 const BG  = '#0d0b14'
@@ -3127,6 +3134,15 @@ export default function GarageV7RideDetail() {
      rather than printing a zero. */
   const estimate = ride?.estimateTime || labelFromSeconds(estSeconds)
 
+  /* The ride's own `photos`, then a spread from its Google Photos album, loaded
+     live (see ../data/googlePhotos.js). `thumb` fills the grid tile, `full` the
+     hero backdrop and the expanded view. An album that fails adds nothing. */
+  const album = useGoogleAlbum(ride?.album, RIDE_ALBUM_PICK)
+  const photos = [
+    ...(ride?.photos ?? []).map(src => ({ thumb: src, full: src })),
+    ...album.photos.map(p => ({ thumb: sized(p.url, 600, 450, true), full: sized(p.url, 2048) })),
+  ]
+
   // Completed → upcoming → planned, so the sidebar isn't empty while the list
   // is still mostly plans
   const otherRides = ridesInOrder().filter(r => r.id !== id).slice(0, 4)
@@ -3147,10 +3163,10 @@ export default function GarageV7RideDetail() {
       {/* ── HERO ── */}
       <div style={{ position: 'relative', minHeight: 380, overflow: 'hidden' }}>
         {/* Background photo */}
-        {ride.photos?.[0] && (
+        {photos[0] && (
           <>
             <div style={{ position: 'absolute', inset: 0 }}>
-              <img src={ride.photos[0]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.35 }} />
+              <img src={photos[0].full} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.35 }} />
             </div>
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to right, rgba(13,11,20,0.98) 0%, rgba(13,11,20,0.7) 60%, rgba(13,11,20,0.3) 100%)' }} />
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(13,11,20,1) 0%, transparent 50%)' }} />
@@ -3283,23 +3299,35 @@ export default function GarageV7RideDetail() {
           )}
 
           {/* PHOTOS GALLERY */}
-          {ride.photos?.length > 0 && (
+          {(photos.length > 0 || ride.album) && (
             <motion.div {...up(0.18)}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
                 <div style={{ fontSize: '0.6rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--accent)', fontWeight: 700 }}>Photos</div>
-                <span style={{ fontSize: '0.68rem', color: D3 }}>{ride.photos.length} photos · click to expand</span>
+                <span style={{ fontSize: '0.68rem', color: D3 }}>
+                  {photos.length > 0
+                    ? `${photos.length} photos · click to expand`
+                    : album.status === 'loading' ? 'Loading from the album…' : ''}
+                </span>
               </div>
+              {photos.length > 0 && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))', gap: 10 }}>
-                {ride.photos.map((src, i) => (
+                {photos.map((p, i) => (
                   <motion.div key={i} whileHover={{ scale: 1.02 }} onClick={() => { setLbIdx(i); setLbOpen(true) }}
                     style={{ aspectRatio: '4/3', borderRadius: 10, overflow: 'hidden', cursor: 'pointer', background: BG3, border: `1px solid ${BD}` }}>
-                    <img src={src} alt={`${ride.name} ${i + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85, transition: 'opacity 0.25s, transform 0.5s' }}
+                    <img src={p.thumb} alt={`${ride.name} ${i + 1}`} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85, transition: 'opacity 0.25s, transform 0.5s' }}
                       onMouseEnter={e => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.transform = 'scale(1.05)' }}
                       onMouseLeave={e => { e.currentTarget.style.opacity = '0.85'; e.currentTarget.style.transform = 'scale(1)' }}
                     />
                   </motion.div>
                 ))}
               </div>
+              )}
+              {ride.album && (
+                <a href={ride.album} target="_blank" rel="noopener noreferrer"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: photos.length ? 14 : 0, padding: '9px 16px', borderRadius: 999, border: `1px solid ${BD2}`, color: 'var(--accent)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', textDecoration: 'none' }}>
+                  View the full album on Google Photos <span aria-hidden>↗</span>
+                </a>
+              )}
             </motion.div>
           )}
 
@@ -3398,7 +3426,7 @@ export default function GarageV7RideDetail() {
       </div>
 
       <Lightbox open={lbOpen} close={() => setLbOpen(false)}
-        slides={(ride.photos || []).map(src => ({ src }))} index={lbIdx} />
+        slides={photos.map(p => ({ src: p.full }))} index={lbIdx} />
 
       <style>{`
         @media(max-width:900px){

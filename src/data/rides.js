@@ -138,6 +138,15 @@
  *
  *     "videoId": null,                  // bare YouTube id; adds the embed
  *     "photos":  [],                    // public/ paths or absolute URLs
+ *     "album":   "https://photos.app.goo.gl/…",
+ *                                       // optional; the ride's Google Photos
+ *                                       //   album, as a SHARE link (Share →
+ *                                       //   Create link). Its photos load live
+ *                                       //   onto the ride page, the vlog that
+ *                                       //   points at this ride, and the Ride
+ *                                       //   Gallery, and each of those gets a
+ *                                       //   "View full album" link. See
+ *                                       //   ./googlePhotos.js.
  *     "stats":   null,                  // optional { label: value } table, e.g.
  *                                       //   { "topSpeed": "112 km/h", … }
  *
@@ -228,6 +237,7 @@
  */
 
 import garageCfg from './garage.config.json'
+import { albumLinkOf } from './googlePhotos'
 
 const BASE = import.meta.env.BASE_URL
 
@@ -585,6 +595,8 @@ function build(item, slug) {
     mapZoom: num(item.mapZoom) ?? null,
 
     videoId: item.videoId || null,
+    /* '' unless it is a Google Photos share link — see ./googlePhotos.js */
+    album: albumLinkOf(item.album),
     photos: (Array.isArray(item.photos) ? item.photos : []).map(srcOf).filter(Boolean),
     stats: item.stats ?? null,
 

@@ -41,6 +41,8 @@ import {
   vlogs, vlogById, latestVlog, relatedVlogs, attachPosts, vlogsChannel,
 } from '../data/vlogs'
 import { placeLabel, routeLabel } from '../data/rides'
+import { sized } from '../data/googlePhotos'
+import { useGoogleAlbum } from '../hooks/useGoogleAlbums'
 import OrganizerMark from '../components/garage/OrganizerMark'
 import cfg from '../data/config.json'
 import { addBasemap } from '../utils/basemap'
@@ -115,6 +117,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c])
 const clamp01 = n => Math.min(1, Math.max(0, n))
 const lerp = (a, b, t) => a + (b - a) * t
 const easeIO = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2)
+
+/* How many of the ride album's photos join the frame-grab strip, spread evenly
+   through the album. The rest are a tap away on "View the full album". */
+const ALBUM_PICK = 24
 
 /* ── reveal-on-scroll, used by every section ─────────────────────────────── */
 function Reveal({ children, delay = 0, y = 34, style }) {
@@ -510,6 +516,26 @@ export default function MyGarageVlogDetail() {
   const [docked, setDocked] = useState(false)
   /* which frame grab is open full size; -1 is closed */
   const [lightbox, setLightbox] = useState(-1)
+
+  /* Photos from the ride's Google Photos album, loaded live (see
+     ../data/googlePhotos.js). They join the vlog's own frame grabs, after
+     them, in the strip and in the full-size viewer: cropped to the tile's 3:2
+     for the strip, full shape for the viewer. An album that fails to load adds
+     nothing — the "View the full album" link still goes to it. */
+  const album = useGoogleAlbum(vlog?.album, ALBUM_PICK)
+  const images = vlog
+    ? [
+      ...vlog.images,
+      ...album.photos.map((p, k) => ({
+        id: `ga-${p.id}`,
+        src: sized(p.url, 540, 360, true),
+        full: sized(p.url, 2048),
+        caption: '',
+        at: '',
+        alt: `${vlog.title} — photo ${k + 1}`,
+      })),
+    ]
+    : []
 
   /* ── ambient motion behind the title ────────────────────────────────────
      A local silent mp4 (`clip`) is the cheap way to do this: ~0.3 MB and no
@@ -977,27 +1003,41 @@ export default function MyGarageVlogDetail() {
           </div>
         )}
 
-        {/* ══ 3 · frame grabs ══ */}
-        {vlog.images.length > 0 && (
+        {/* ══ 3 · frame grabs, and the album's photos after them ══ */}
+        {(images.length > 0 || vlog.album) && (
           <>
             <div className="vd-wrap">
-              <SectionHead title="Frame Grabs" note={`${vlog.images.length} kept`} />
+              <SectionHead
+                title={vlog.images.length ? 'Frame Grabs' : 'Photos'}
+                note={images.length ? `${images.length} ${vlog.images.length ? 'kept' : 'from the ride'}` : ''}
+              />
+              {vlog.album && (
+                <div className="vd-albumrow">
+                  {album.status === 'loading' && !images.length && (
+                    <span className="vd-albumwait">Loading photos from the album…</span>
+                  )}
+                  <a className="vd-albumlink" href={vlog.album} target="_blank" rel="noopener noreferrer">
+                    View the full album on Google Photos <span aria-hidden>↗</span>
+                  </a>
+                </div>
+              )}
             </div>
+            {images.length > 0 && (
             <div ref={reelWrap} className="vd-reelstrip">
               <div ref={reelTrack} className="vd-reeltrack">
                 {/* the strip is the list twice over so it can drift forever —
                     so a tile's index has to wrap back to the real photo */}
-                {[...vlog.images, ...vlog.images].map((p, i) => (
+                {[...images, ...images].map((p, i) => (
                   <figure
                     key={`${p.id}-${i}`}
                     className="vd-pl"
-                    onClick={() => setLightbox(i % vlog.images.length)}
+                    onClick={() => setLightbox(i % images.length)}
                     role="button"
                     tabIndex={0}
                     aria-label={`Open ${p.alt} full size`}
                     onKeyDown={e => {
                       if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault(); setLightbox(i % vlog.images.length)
+                        e.preventDefault(); setLightbox(i % images.length)
                       }
                     }}
                   >
@@ -1015,6 +1055,7 @@ export default function MyGarageVlogDetail() {
                 ))}
               </div>
             </div>
+            )}
           </>
         )}
 
@@ -1155,8 +1196,8 @@ export default function MyGarageVlogDetail() {
         open={lightbox >= 0}
         index={lightbox < 0 ? 0 : lightbox}
         close={() => setLightbox(-1)}
-        slides={vlog.images.map(p => ({
-          src: p.src,
+        slides={images.map(p => ({
+          src: p.full || p.src,
           alt: p.alt,
           title: p.caption || undefined,
           description: p.at ? `at ${p.at}` : undefined,
@@ -1573,6 +1614,18 @@ function PageStyles() {
         display: flex; justify-content: space-between; gap: 8px;
       }
       .vd-pl figcaption em { font-style: normal; color: ${ACC}; font-weight: 800; font-size: 0.4889rem; }
+
+      /* the ride's Google Photos album — tucked under the section head, above
+         the strip, so it reads as part of the heading rather than a footer */
+      .vd-albumrow { display: flex; justify-content: flex-end; align-items: center;
+        flex-wrap: wrap; gap: 10px 16px; margin: -14px 0 4px; }
+      .vd-albumwait { font-size: 0.5422rem; color: ${D2}; letter-spacing: 0.06em; }
+      .vd-albumlink {
+        font-size: 0.4889rem; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase;
+        color: ${ACC}; text-decoration: none; padding: 9px 14px; border-radius: 999px;
+        border: 1px solid ${BD}; transition: border-color .3s, background .3s;
+      }
+      .vd-albumlink:hover, .vd-albumlink:focus-visible { border-color: ${ACC}; background: ${ACC}14; outline: none; }
 
       /* ── the rail ──
          One band that scrolls sideways instead of wrapping, shared by the

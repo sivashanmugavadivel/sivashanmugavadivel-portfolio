@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 import fs from 'fs'
 import path from 'path'
 import process from 'process'
+import { pathToFileURL } from 'url'
+import { Buffer } from 'buffer'
 
 /* ── Auto-scan public/gallery/ subfolders and write src/data/gallery.json ──
    Drop images into public/gallery/<category>/ — no manual JSON editing needed.
@@ -102,8 +104,45 @@ function sivaAiDevProxy(mode) {
   }
 }
 
+/* Google Photos albums (src/data/googlePhotos.js) — under `pnpm dev` the site
+   asks /api/google-photos, and this runs the photos Worker's own code
+   (cloudflare/google-photos/worker.js) to answer, so albums load locally
+   before the Worker is deployed and Worker edits can be tried without one.
+   Restart the dev server after editing the Worker; the module is loaded once.
+   The file is imported only when the route is first hit, so a checkout without
+   cloudflare/ still builds and serves — the route just answers 502. */
+const PHOTOS_WORKER = path.resolve('cloudflare/google-photos/worker.js')
+
+function googlePhotosDevApi() {
+  let worker
+  return {
+    name: 'google-photos-dev-api',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/api/google-photos', async (req, res) => {
+        try {
+          worker ??= (await import(pathToFileURL(PHOTOS_WORKER).href)).default
+          const search = new URL(req.url, 'http://localhost').search
+          const out = await worker.fetch(
+            new Request(`http://localhost/${search}`, { headers: { Origin: 'http://localhost' } }),
+            {},
+            { waitUntil: () => {} },
+          )
+          res.statusCode = out.status
+          res.setHeader('Content-Type', out.headers.get('Content-Type') || 'application/json')
+          res.end(Buffer.from(await out.arrayBuffer()))
+        } catch (err) {
+          res.statusCode = 502
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: `Photos dev API: ${err.message}` }))
+        }
+      })
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), galleryAutoScan(), emergencyConfigCheck()],
+  plugins: [react(), galleryAutoScan(), emergencyConfigCheck(), googlePhotosDevApi()],
   base: '/',
   server: {
     proxy: sivaAiDevProxy(mode),

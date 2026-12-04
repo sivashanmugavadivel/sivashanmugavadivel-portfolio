@@ -26,7 +26,9 @@ import 'yet-another-react-lightbox/plugins/captions.css'
 import 'yet-another-react-lightbox/plugins/counter.css'
 import { vlogs, rideSummary, ridesInOrder, RIDE_MODES, routeLabel, dreamGarage, wishlist, garageJourney } from '../../data/garage'
 import { featuredAccessories, accessoriesNote, accessoryCount } from '../../data/accessories'
-import { galleryPhotos, galleryTitle, galleryNote, galleryTicker, galleryCount } from '../../data/garageGallery'
+import { galleryPhotos, galleryTitle, galleryNote, galleryTicker, galleryAlbumPick, galleryAlbumRides } from '../../data/garageGallery'
+import { sized } from '../../data/googlePhotos'
+import { useGoogleAlbums } from '../../hooks/useGoogleAlbums'
 import ShowcaseCard from './ShowcaseCard'
 import ShowcaseMiniMap from './ShowcaseMiniMap'
 import PolaroidTicker from './PolaroidTicker'
@@ -249,17 +251,16 @@ export function LatestVlogs({ title = 'Latest Vlogs' }) {
 
 // ─── Ride gallery ────────────────────────────────────────────────────────────
 /**
- * Slides for the expanded view, built once at module load — the photo list is a
- * module constant, so rebuilding them per render would only hand the lightbox a
- * new array to diff.
+ * One photo's slide in the expanded view.
  *
  * `title` is the handwritten caption off the frame and `description` carries the
- * location and date, plus the photo's link where it has one.
+ * location and date, plus the photo's link where it has one. `full` is a bigger
+ * copy where the strip shows a small one — the album photos have both.
  */
-const GALLERY_SLIDES = galleryPhotos.map(p => {
+function slideOf(p) {
   const meta = [p.location, p.date].filter(Boolean).join(' · ')
   return {
-    src: p.src,
+    src: p.full || p.src,
     alt: p.alt,
     title: p.caption,
     description: p.link
@@ -274,7 +275,11 @@ const GALLERY_SLIDES = galleryPhotos.map(p => {
       )
       : meta || undefined,
   }
-})
+}
+
+/* The config photos never change, so their slides are built once; only the
+   album photos, which arrive after the page opens, are added per render. */
+const CONFIG_SLIDES = galleryPhotos.map(slideOf)
 
 /**
  * The photo wall: every shot in `config.json` → `garage.gallery` hung as a
@@ -288,14 +293,35 @@ const GALLERY_SLIDES = galleryPhotos.map(p => {
  * working. The strip is frozen while it's open, so closing the expanded view
  * doesn't hand back a photo that has drifted somewhere else.
  *
- * Empty config gets a "coming soon" panel rather than an empty strip, the same
- * way `LatestVlogs` handles having no videos yet.
+ * After the config photos come a few from each ride's Google Photos album,
+ * loaded when the page opens (see ../../data/garageGallery → RIDE ALBUMS). They
+ * are cut square at twice the frame's size for the strip, and opened full size.
+ *
+ * No photos at all gets a "coming soon" panel rather than an empty strip, the
+ * same way `LatestVlogs` handles having no videos yet — or a "loading" one
+ * while the albums are still on their way.
  *
  * @param {string} title  overrides the config heading; pass null to hide it
  */
 export function RideGallery({ title = galleryTitle }) {
   /* -1 is closed, matching how Gallery.jsx drives the same component */
   const [openAt, setOpenAt] = useState(-1)
+
+  const albums = useGoogleAlbums(galleryAlbumRides.map(r => r.album), galleryAlbumPick)
+  const cut = galleryTicker.photoSize * 2
+  const albumPhotos = galleryAlbumRides.flatMap((r, k) => albums[k].photos.map((p, j) => ({
+    id: `ga-${p.id}`,
+    src: sized(p.url, cut, cut, true),
+    full: sized(p.url, 2048),
+    caption: r.name,
+    location: r.destCity,
+    date: r.date,
+    link: r.album,
+    alt: `${r.name} — photo ${j + 1}`,
+  })))
+  const photos = albumPhotos.length ? [...galleryPhotos, ...albumPhotos] : galleryPhotos
+  const slides = albumPhotos.length ? [...CONFIG_SLIDES, ...albumPhotos.map(slideOf)] : CONFIG_SLIDES
+  const loading = albums.some(a => a.status === 'loading')
 
   const head = title && (
     <div style={{ textAlign: 'center', padding: '24px 24px 0' }}>
@@ -306,7 +332,7 @@ export function RideGallery({ title = galleryTitle }) {
     </div>
   )
 
-  if (!galleryCount) {
+  if (!photos.length) {
     return (
       <ShowcaseCard>
         {title && (
@@ -321,10 +347,10 @@ export function RideGallery({ title = galleryTitle }) {
         }}>
           <div style={{ fontSize: '1.9rem', lineHeight: 1 }}>📸</div>
           <div style={{ fontSize: '0.62rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: ACC2, fontWeight: 700 }}>
-            Coming Soon
+            {loading ? 'Loading' : 'Coming Soon'}
           </div>
           <div style={{ fontSize: '0.8rem', color: D2, maxWidth: 420, lineHeight: 1.6 }}>
-            Ride photos land here as they're shot.
+            {loading ? 'Pulling photos from the ride albums…' : 'Ride photos land here as they\'re shot.'}
           </div>
         </div>
       </ShowcaseCard>
@@ -337,20 +363,20 @@ export function RideGallery({ title = galleryTitle }) {
     <ShowcaseCard pad={false}>
       {head}
       <PolaroidTicker
-        photos={galleryPhotos}
+        photos={photos}
         {...galleryTicker}
         onExpand={setOpenAt}
         paused={openAt >= 0}
       />
       <div style={{ borderTop: `1px solid ${BD}`, padding: '11px 24px', textAlign: 'center', fontFamily: 'var(--mono)', fontSize: '0.53rem', letterSpacing: '0.14em', textTransform: 'uppercase', color: D3 }}>
-        {galleryCount} frames · tap one to open it
+        {photos.length} frames · tap one to open it
       </div>
 
       <Lightbox
         open={openAt >= 0}
         close={() => setOpenAt(-1)}
         index={openAt}
-        slides={GALLERY_SLIDES}
+        slides={slides}
         plugins={[Captions, Counter, Zoom]}
         captions={{ descriptionTextAlign: 'center' }}
         /* the garage's own near-black rather than the plugin's flat #000, so the
