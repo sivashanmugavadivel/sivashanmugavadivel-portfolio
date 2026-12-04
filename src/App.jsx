@@ -50,6 +50,9 @@ const MyGarageStorefront = lazy(() => import('./pages/GarageStorefront'))
 /* One vlog, at /mygarage/vlogs/<name>. Content comes from the per-vlog JSON
    files in public/mygarage/vlog/config — see src/data/vlogs.js. */
 const MyGarageVlogDetail = lazy(() => import('./pages/MyGarageVlogDetail'))
+/* Every vlog, at /mygarage/vlogs — in the same file, sharing its styles. */
+const MyGarageAllVlogs = lazy(() =>
+  import('./pages/MyGarageVlogDetail').then(m => ({ default: m.MyGarageAllVlogs })))
 
 /* The emergency page — PIN-protected medical info behind each member's QR card
    (see Doc/EMERGENCY_PAGE.md). The QR card and NFC tag land on emergency.html,
@@ -201,9 +204,7 @@ function AppRoutes() {
           <Route path="/mygarage/rides" element={<MyGarageRides />} />
           <Route path="/mygarage/rides/:id" element={<MyGarageRideDetail />} />
           <Route path="/mygarage/storefront" element={<MyGarageStorefront />} />
-          {/* The bare path opens the newest vlog; the "all vlogs" listing is
-              the section design still to come. */}
-          <Route path="/mygarage/vlogs" element={<MyGarageVlogDetail />} />
+          <Route path="/mygarage/vlogs" element={<MyGarageAllVlogs />} />
           <Route path="/mygarage/vlogs/:id" element={<MyGarageVlogDetail />} />
 
           <Route path="/privacy" element={<PrivacyPolicy />} />

@@ -1,5 +1,6 @@
 /**
  * MyGarageVlogDetail — /mygarage/vlogs/:id
+ * (and MyGarageAllVlogs, the list at /mygarage/vlogs, further down)
  *
  * One vlog, as a hub rather than just a player: the film, the write-up, the
  * frame grabs, the ride route drawn from real coordinates, the Instagram reels
@@ -38,7 +39,7 @@ import 'yet-another-react-lightbox/styles.css'
 import 'yet-another-react-lightbox/plugins/captions.css'
 import 'yet-another-react-lightbox/plugins/counter.css'
 import {
-  vlogs, vlogById, latestVlog, relatedVlogs, attachPosts, vlogsChannel,
+  vlogs, vlogById, relatedVlogs, attachPosts, vlogsChannel, vlogsNote,
 } from '../data/vlogs'
 import { placeLabel, routeLabel } from '../data/rides'
 import { sized } from '../data/googlePhotos'
@@ -483,9 +484,7 @@ export default function MyGarageVlogDetail() {
   const { id } = useParams()
   const reduce = useReducedMotion()
 
-  /* No id (bare /mygarage/vlogs) opens the newest one — the last in `vlogs`,
-     which runs oldest first. */
-  const vlog = id ? vlogById(id) : latestVlog()
+  const vlog = vlogById(id)
 
   /* Blog posts resolve asynchronously (the blog lives in files, not config).
      The result is stamped with the vlog it belongs to, so moving between vlogs
@@ -950,7 +949,7 @@ export default function MyGarageVlogDetail() {
             }}>
               <Link to="/mygarage" className="vd-crumb">My Garage</Link>
               <span>/</span>
-              <Link to="/mygarage#vlogs" className="vd-crumb">Vlogs</Link>
+              <Link to="/mygarage/vlogs" className="vd-crumb">Vlogs</Link>
               <span>/</span>
               <span style={{ color: D1 }}>{vlog.title}</span>
             </div>
@@ -1210,6 +1209,108 @@ export default function MyGarageVlogDetail() {
 
       <PageStyles />
     </Shell>
+  )
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   All vlogs — /mygarage/vlogs
+   Every vlog as a card, newest first. Same surround, type and cards as the
+   vlog page's Up Next row, laid out as a grid. "All vlogs" on /mygarage and
+   the breadcrumb on every vlog lead here.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Template text still waiting to be written ("[One or two sentences…]") stays
+   off the cards. */
+const written = s => (s && !/^\s*\[[\s\S]*\]\s*$/.test(s) ? s : '')
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+export function MyGarageAllVlogs() {
+  /* `vlogs` runs oldest first; the list reads newest first */
+  const list = [...vlogs].reverse()
+  const films = vlogs.filter(v => v.type === 'film').length
+  const shorts = vlogs.filter(v => v.type === 'short').length
+  const counts = [
+    plural(vlogs.length, 'vlog', 'vlogs'),
+    films > 0 && plural(films, 'film', 'films'),
+    shorts > 0 && plural(shorts, 'short', 'shorts'),
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <Shell>
+      <div className="vd-wrap vl-page">
+        <Reveal y={16}>
+          <div className="vl-crumbs">
+            <Link to="/mygarage" className="vd-crumb">My Garage</Link>
+            <span>/</span>
+            <span style={{ color: D1 }}>Vlogs</span>
+          </div>
+        </Reveal>
+
+        <Reveal>
+          <header className="vl-head">
+            <span className="vl-kick">On the Road</span>
+            <h1 className="vl-title">All Vlogs</h1>
+            {vlogsNote && <p className="vl-note">{vlogsNote}</p>}
+          </header>
+        </Reveal>
+
+        {list.length > 0 ? (
+          <>
+            <SectionHead title="Every Ride on Film" note={`${counts} · newest first`} />
+            <div className="vl-grid">
+              {list.map((v, i) => (
+                <Reveal key={v.id} delay={Math.min(i, 5) * 0.06}>
+                  <VlogCard v={v} latest={i === 0} />
+                </Reveal>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="vl-empty">No vlogs yet. The first ride is still being cut.</p>
+        )}
+
+        <div className="vl-foot">
+          <Link to="/mygarage" style={backLink}>← Back to My Garage</Link>
+          {vlogsChannel && (
+            <a href={vlogsChannel} target="_blank" rel="noopener noreferrer" style={backLink}>
+              YouTube channel ↗
+            </a>
+          )}
+        </div>
+      </div>
+
+      <PageStyles />
+    </Shell>
+  )
+}
+
+/* One vlog on the list: the Up Next card, with its number, date and kind. */
+function VlogCard({ v, latest }) {
+  const blurb = written(v.excerpt) || written(v.subtitle)
+  const img = v.poster || v.cover
+  const meta = [v.when.label, v.kind, v.views && `${v.views} views`].filter(Boolean).join(' · ')
+
+  return (
+    <Link to={`/mygarage/vlogs/${v.id}`} className="vd-nc vl-card">
+      <div className="vd-th">
+        {img && (
+          <img
+            src={img} alt="" loading="lazy"
+            onError={e => { if (v.cover && e.currentTarget.src !== v.cover) e.currentTarget.src = v.cover }}
+          />
+        )}
+        {v.category && <div className="vd-badge">{v.category}</div>}
+        {latest && <div className="vl-new">Latest</div>}
+        {v.duration && <div className="vd-dur">{v.duration}</div>}
+        <span className="vl-n" aria-hidden="true">{String(v.n).padStart(2, '0')}</span>
+      </div>
+      <div className="vd-tx">
+        <b>{v.title}</b>
+        {blurb && <span>{blurb}</span>}
+        {meta && <u>{meta}</u>}
+      </div>
+    </Link>
   )
 }
 
@@ -1761,6 +1862,30 @@ function PageStyles() {
       .vd-tx u { text-decoration: none; display: inline-block; margin-top: 9px;
         font-size: 0.4622rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase;
         color: ${ACC}; }
+
+      /* ── all vlogs (/mygarage/vlogs) ── no docked player, so no right inset ── */
+      .vd-wrap.vl-page { padding: calc(${NAV_H}px + clamp(40px,7vw,80px)) 0 clamp(60px,9vw,110px); }
+      .vl-crumbs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+        margin-bottom: clamp(22px,4vw,40px); font-size: 0.5867rem; letter-spacing: .14em;
+        text-transform: uppercase; color: ${D3}; }
+      .vl-head { margin-bottom: clamp(40px,7vw,72px); max-width: 760px; }
+      .vl-kick { display: block; font-size: 0.5333rem; font-weight: 800; letter-spacing: .3em;
+        text-transform: uppercase; color: ${ACC}; margin-bottom: 12px; }
+      .vl-title { font-family: ${DISP}; font-size: clamp(3rem,11vw,7.2rem); line-height: .9;
+        color: ${OFF}; letter-spacing: .01em; margin: 0; }
+      .vl-note { margin: 18px 0 0; font-size: 0.8rem; line-height: 1.7; color: ${D1}; }
+      .vl-grid { display: grid; gap: clamp(16px,2.2vw,26px);
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+      .vl-card { height: 100%; }
+      .vl-card .vd-tx b { font-size: 0.8444rem; }
+      .vl-new { position: absolute; top: 9px; right: 10px; z-index: 2; font-size: 0.4444rem;
+        font-weight: 800; letter-spacing: .16em; text-transform: uppercase; padding: 3px 8px;
+        border-radius: 99px; background: ${ACC}; color: #000; }
+      .vl-n { position: absolute; left: 12px; bottom: 4px; z-index: 2; font-family: ${DISP};
+        font-size: 2.6rem; line-height: 1; color: transparent;
+        -webkit-text-stroke: 1px ${ACC}; opacity: .85; pointer-events: none; }
+      .vl-empty { font-size: 0.8rem; color: ${D2}; }
+      .vl-foot { display: flex; gap: 12px; flex-wrap: wrap; margin-top: clamp(36px,6vw,64px); }
 
       /* ── one of the vlog's own clips: the Up Next card, playing in place ── */
       .vd-clip { cursor: pointer; }

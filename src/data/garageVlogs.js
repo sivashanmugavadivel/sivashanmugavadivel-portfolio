@@ -26,8 +26,8 @@ import { vlogs, vlogsTitle, vlogsNote } from './vlogs'
 /** How many the section on /mygarage shows before handing off. */
 export const VLOG_LIMIT = 5
 
-/** Where the "the road carries on" board goes. */
-export const VLOGS_PAGE = '/videos'
+/** Where "All vlogs" and the "the road carries on" board go: every vlog. */
+export const VLOGS_PAGE = '/mygarage/vlogs'
 
 /** A vlog's own page — the Collage detail design. Matches App.jsx's route. */
 const vlogHref = v => `/mygarage/vlogs/${v.id}`

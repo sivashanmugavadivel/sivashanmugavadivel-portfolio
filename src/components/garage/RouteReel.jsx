@@ -5,7 +5,7 @@
  * tarmac paints itself in as the page scrolls, the Bear 650 rides down at the
  * head of the paint turning through its own 360° frames, and each stop swings
  * in from its side as the bike reaches it. Five stops, then a board that
- * carries on to /videos for the rest.
+ * carries on to /mygarage/vlogs, the list of every vlog.
  *
  * Everything scroll-driven is written straight to the nodes from inside a rAF,
  * the same way the 360° spin on /mygarage is — one scroll frame costs a handful
