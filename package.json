@@ -6,6 +6,7 @@
   "packageManager": "pnpm@11.17.0",
   "scripts": {
     "gen:item-images": "node scripts/gen-item-images.mjs",
+    "siva-ai:pages": "node scripts/siva-ai-website-pages.mjs",
     "predev": "npm run gen:item-images",
     "dev": "vite",
     "prebuild": "npm run gen:item-images",
