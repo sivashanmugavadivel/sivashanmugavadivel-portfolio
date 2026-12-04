@@ -285,8 +285,8 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
   }, [onOpenChange])
 
   // Following a link to one of the site's pages: on phones the chat covers
-  // the screen, so close it to show the page. Elsewhere it stays open beside
-  // the page, ready for the next question.
+  // most of the screen, so close it to show the page. Elsewhere it stays open
+  // beside the page, ready for the next question.
   const onSiteLink = useCallback(() => {
     if (isPhone) closeChat()
   }, [isPhone, closeChat])
@@ -308,31 +308,35 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
     return () => clearTimeout(t)
   }, [open, finePointer])
 
-  // Phones: the window fills the screen, so stop the page scrolling under it,
-  // and fit it to the visual viewport so the on-screen keyboard can't cover
-  // the message box (iOS doesn't shrink the layout viewport for it).
+  // Phones: the window floats above the corner buttons, 60% of the screen
+  // high (ChatBot.css), and the page still scrolls beside it. The on-screen
+  // keyboard would cover it, and iOS doesn't shrink the layout viewport for
+  // the keyboard, so while the keyboard is up the window fills the visible
+  // space above it instead, and goes back to its own size when it closes.
   useEffect(() => {
     if (!open || !isPhone) return
-    const { overflow } = document.body.style
-    document.body.style.overflow = 'hidden'
-
     const vv = window.visualViewport
     const el = winRef.current
+    if (!vv || !el) return
+    const SIZES = ['top', 'height', 'min-height', 'max-height']
+    const reset = () => SIZES.forEach((p) => el.style.removeProperty(p))
     const fit = () => {
-      if (!el || !vv) return
-      el.style.top = `${vv.offsetTop}px`
-      el.style.height = `${vv.height}px`
+      // The keyboard is up when the visible area is well short of the page's
+      // (vv.scale keeps a pinch-zoom from counting as a keyboard).
+      const keyboard = document.documentElement.clientHeight - vv.height * vv.scale > 120
+      if (!keyboard) { reset(); return }
+      el.style.top = `${vv.offsetTop + 8}px`
+      el.style.height = `${vv.height - 16}px`
+      el.style.minHeight = '0px'
+      el.style.maxHeight = 'none'
     }
     fit()
-    vv?.addEventListener('resize', fit)
-    vv?.addEventListener('scroll', fit)
+    vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', fit)
     return () => {
-      document.body.style.overflow = overflow
-      vv?.removeEventListener('resize', fit)
-      vv?.removeEventListener('scroll', fit)
-      // Back to the stylesheet's sizes if the window widens past phone size.
-      el?.style.removeProperty('top')
-      el?.style.removeProperty('height')
+      vv.removeEventListener('resize', fit)
+      vv.removeEventListener('scroll', fit)
+      reset() // back to the stylesheet's sizes, also if the screen widens past phone size
     }
   }, [open, isPhone])
 
@@ -521,7 +525,6 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
         id="soc-win"
         className={`soc-win${phase === 'opening' ? ' is-opening' : ''}${phase === 'closing' ? ' is-closing' : ''}`}
         role="dialog"
-        aria-modal={isPhone || undefined}
         aria-label={`Chat with ${TITLE}`}
         hidden={phase === 'closed'}
         onClick={onWinClick}

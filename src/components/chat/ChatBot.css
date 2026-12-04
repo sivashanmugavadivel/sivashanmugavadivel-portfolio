@@ -9,7 +9,7 @@
   --soc-edge: 24px;
 }
 @media (max-width: 640px) {
-  :root { --soc-size: 102px; --soc-edge: 8px; } /* about 73% of the design's 140px */
+  :root { --soc-size: 61px; --soc-edge: 8px; } /* a corner button, a little bigger than the share button opposite */
 }
 
 /* ---------- Light theme (pastel clay) ---------- */
@@ -33,9 +33,9 @@
   --soc-err-fg: #8a1631;
   --soc-clay: inset 2px 2px 5px var(--soc-light), inset -3px -4px 8px var(--soc-shade), 0 6px 12px var(--soc-shade);
 
-  /* Above the social FAB (85); while open, above the navbar (100) too, since
-     phones get a full-screen window. The welcome tour's backdrop (1000)
-     still covers it. */
+  /* Above the social FAB (85); while open, above the navbar (100) too, which
+     a tall window can reach. The welcome tour's backdrop (1000) still
+     covers it. */
   position: fixed; left: var(--soc-edge); bottom: 0; z-index: 90;
   width: var(--soc-size); height: var(--soc-size);
   font: 600 14px/1.5 'Nunito', system-ui, sans-serif;
@@ -200,11 +200,38 @@
 .soc .soc-send:hover { transform: scale(1.1); }
 .soc .soc-send:active { transform: scale(.85); }
 
-/* ---------- Phones: smaller character, full-screen chat ---------- */
+/* ---------- Phones: a small character, and a chat 60% of the screen high ----------
+   The greeting stays beside the character, as on wider screens, and stops
+   short of the share button in the other corner (46px, 28px in: SocialFAB).
+   The window floats above both corner buttons, the page's width less a margin
+   and 60% of its height; ChatBot.jsx moves it above the on-screen keyboard. */
 @media (max-width: 640px) {
-  .soc .soc-greet { left: 0; bottom: calc(var(--soc-size) * 1.2); max-width: calc(100vw - 24px); }
-  .soc .soc-win { position: fixed; inset: 0; width: auto; height: auto; border-radius: 0; }
-  .soc .soc-form { margin-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .soc .soc-greet { gap: 5px; max-width: calc(100vw - var(--soc-edge) - var(--soc-size) * 1.08 - 12px - 82px); }
+  .soc .soc-greet-head { gap: 6px; }
+  .soc .soc-greet-title { font-size: 11px; }
+  .soc .soc-greet-x { width: 20px; height: 20px; font-size: 11px; }
+  .soc .soc-bubble { padding: 6px 11px; font-size: 12px; border-radius: 16px 16px 16px 6px; }
+  .soc .soc-bubble--hint { padding: 4px 9px; font-size: 11px; }
+  .soc .soc-dots { gap: 3px; height: 16px; }
+  .soc .soc-dots i { width: 6px; height: 6px; }
+
+  .soc .soc-win {
+    position: fixed; left: 10px; right: 10px; width: auto;
+    bottom: calc(var(--soc-size) * 1.3 + 16px);
+    height: 60vh; height: 60dvh;
+    min-height: min(384px, calc(100dvh - var(--soc-size) * 1.3 - 32px));
+    max-height: calc(100dvh - var(--soc-size) * 1.3 - 32px);
+    border-radius: 26px; transform-origin: 24px 100%;
+  }
+  .soc .soc-head { padding: 10px 12px 8px; }
+  .soc .soc-avatar { width: 32px; height: 32px; }
+  .soc .soc-title b { font-size: 14px; }
+  .soc .soc-status { font-size: 11px; }
+  .soc .soc-hbtn { width: 30px; height: 30px; font-size: 15px; }
+  .soc .soc-msgs { gap: 8px; padding: 10px 12px; }
+  .soc .soc-chips { padding: 0 12px 8px; }
+  .soc .soc-chip { padding: 5px 10px; font-size: 12px; }
+  .soc .soc-form { margin: 0 10px 10px; }
   .soc .soc-input { font-size: 16px; } /* stops iOS zooming in */
 }
 
