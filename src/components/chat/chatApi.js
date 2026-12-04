@@ -1,5 +1,6 @@
 /*
- * SIVA AI client — talks to the Cloudflare Worker that proxies Google Gemini.
+ * SIVA's AI Assistant client — talks to the Cloudflare Worker that proxies Google Gemini
+ * (its code: cloudflare/siva-ai/worker.js).
  *
  * The Worker only answers requests whose Origin is the live site, so under
  * `pnpm dev` the call goes to /api/siva-ai and Vite's dev proxy forwards it
@@ -70,8 +71,8 @@ export async function askSivaAI(message, previous, signal) {
     data = await res.json().catch(() => null)
   } catch (err) {
     if (signal?.aborted) throw err
-    if (timedOut) throw new ChatError('SIVA AI is taking too long to answer. Please try again.')
-    throw new ChatError("Couldn't reach SIVA AI. Check your connection and try again.")
+    if (timedOut) throw new ChatError('The AI Assistant is taking too long to answer. Please try again.')
+    throw new ChatError("Couldn't reach the AI Assistant. Check your connection and try again.")
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', forwardAbort)
@@ -86,5 +87,5 @@ export async function askSivaAI(message, previous, signal) {
   // The Worker's 400 messages ("Message must contain 1-2000 characters") are
   // written for people; anything else is an internal detail.
   if (res.status === 400 && typeof data?.error === 'string') throw new ChatError(data.error)
-  throw new ChatError('SIVA AI is temporarily unavailable. Please try again shortly.')
+  throw new ChatError('The AI Assistant is temporarily unavailable. Please try again shortly.')
 }

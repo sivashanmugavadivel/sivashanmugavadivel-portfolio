@@ -27,9 +27,10 @@ export default function BackToTop({ hidden = false }) {
           whileTap={{ scale: 0.9 }}
           style={{
             position: 'fixed',
-            // Centred just above SIVA AI's chat button (sizes in chat/ChatBot.css).
-            bottom: 'calc(var(--chat-edge, 28px) + var(--chat-fab-size, 54px) + 14px)',
-            left: 'calc(var(--chat-edge, 28px) + (var(--chat-fab-size, 54px) - 42px) / 2)',
+            // Centred just above the AI Assistant's character and its text
+            // ring, which reaches about 1.2× its size up (chat/ChatBot.css).
+            bottom: 'calc(var(--soc-size, 139px) * 1.2 + 12px)',
+            left: 'calc(var(--soc-edge, 24px) + var(--soc-size, 139px) / 2 - 21px)',
             zIndex: 80,
             width: 42,
             height: 42,

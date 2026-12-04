@@ -4,7 +4,6 @@ import { useTheme } from './hooks/useTheme'
 import { usePageLoad } from './hooks/usePageLoad'
 import { motion } from 'framer-motion'
 import FeedbackPanel from './components/FeedbackPanel'
-import SmartToast from './components/SmartToast'
 import EasterEgg from './components/EasterEgg'
 
 import CustomCursor from './components/CustomCursor'
@@ -286,12 +285,13 @@ export default function App() {
           )}
 
           <FeedbackPanel open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
-          {location.pathname === '/' && <SmartToast />}
           <EasterEgg />
-          {/* Back to top shares the bottom-left corner with SIVA AI's button,
-              sitting just above it, and steps aside while the chat is open. */}
+          {/* Back to top shares the bottom-left corner with the AI Assistant's
+              button, sitting just above it, and steps aside while the chat is
+              open. On the home page the assistant also says hello (this
+              replaced the old welcome/thought toast). */}
           <BackToTop hidden={chatOpen} />
-          <ChatBot open={chatOpen} onOpenChange={setChatOpen} />
+          <ChatBot open={chatOpen} onOpenChange={setChatOpen} greet={location.pathname === '/'} />
           <SocialFAB />
           {/* First-visit welcome tour — home page only, after the intro/loading
               (this block is gated by contentReady) and the hero has settled. */}

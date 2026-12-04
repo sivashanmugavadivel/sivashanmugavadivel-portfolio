@@ -1,39 +1,62 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useSyncExternalStore } from 'react'
-import { motion, AnimatePresence, MotionConfig, useReducedMotion } from 'framer-motion'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react'
+import { Link } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import InteractiveHint from '../InteractiveHint'
-import { useHint } from '../../hooks/useOnboarding'
 import { askSivaAI, ChatError, MAX_MESSAGE_LENGTH } from './chatApi'
+import { TITLE, RING_TEXT, QUESTIONS, welcomeText } from './chatText'
+import ChatGreeting from './ChatGreeting'
+import Icon from './Icon'
 import './ChatBot.css'
 
 /*
- * ChatBot — "SIVA AI", a floating assistant fixed to the bottom-left corner
- * (Back to top sits just above it; the social FAB owns bottom-right).
+ * ChatBot — "SIVA's AI Assistant", in the "Soft orbit" design: Siva's
+ * character in the bottom-left corner inside a turning ring of text. Tapping
+ * it opens a clay-style chat beside it (full screen on phones), and the
+ * character switches from waving to thinking. Back to top sits just above the
+ * ring; the social FAB owns bottom-right. On the home page it also greets
+ * visitors (ChatGreeting) when `greet` is set.
  *
- * Answers come from Google Gemini through the Cloudflare Worker (chatApi.js).
- * The conversation lives in sessionStorage: it survives page changes and
- * reloads in this tab, and is gone when the tab closes or "Clear" is pressed.
- * On phones the window fills the screen; elsewhere it floats above the button.
+ * Answers come from Google Gemini through the Cloudflare Worker (chatApi.js),
+ * as Markdown; links to the site's own pages open in this tab. The
+ * conversation lives in sessionStorage: it survives page changes and reloads
+ * in this tab, and is gone when the tab closes or Clear is pressed.
  */
 
-const STORAGE_KEY = 'siva_ai_chat'
-// The waving character (public/AI, made from AI_Chatbot-Siva.gif at 144 px).
-// The still frame is for the header and for visitors who turn off motion.
-const CHARACTER = `${import.meta.env.BASE_URL}AI/siva-ai.webp`
-const CHARACTER_STILL = `${import.meta.env.BASE_URL}AI/siva-ai-still.webp`
+// Waving while closed, thinking while open: 256 px WebPs made from the GIFs
+// in public/AI, with still frames for visitors who turn off motion.
+const ASSET = `${import.meta.env.BASE_URL}AI/`
+const CHARACTER = {
+  closed: `${ASSET}siva-ai.webp`,
+  open: `${ASSET}siva-ai-thinking.webp`,
+  closedStill: `${ASSET}siva-ai-still.webp`,
+  openStill: `${ASSET}siva-ai-thinking-still.webp`,
+}
+const AVATAR = `${ASSET}siva-ai-avatar.webp`
 
-// Questions the Worker's knowledge base can answer well.
-const SUGGESTIONS = [
-  "What's Siva's industrial automation experience?",
-  'Which PLCs and tools has he worked with?',
-  "What's his software development stack?",
-  'What projects has Siva built?',
-  'How can I work with Siva?',
-]
+const STORAGE_KEY = 'siva_ai_chat'
+const QUICK_CHIPS = 2 // suggested questions above the message box
+
+// Keep in step with the animations in ChatBot.css.
+const OPEN_MS = 800 // .soc-win.is-opening
+const CLOSE_MS = 300 // .soc-win.is-closing
+const GIF_FADE_MS = 150 // .soc-gif opacity
+const HOP_MS = 950 // .soc-char.is-hop
+const CLEAR_MS = 300 // .soc-msgs.is-clearing
+const WELCOME_DELAY_MS = 500
+const AFTER_CLEAR_DELAY_MS = 350
+
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+})
 
 let idCounter = 0
-const newId = () => `${Date.now().toString(36)}-${(idCounter++).toString(36)}`
+const newMessage = (role, text, extra) => ({
+  id: `${Date.now().toString(36)}-${(idCounter++).toString(36)}`,
+  role,
+  text,
+  at: Date.now(),
+  ...extra,
+})
 
 function loadMessages() {
   try {
@@ -50,8 +73,7 @@ function saveMessages(messages) {
   try {
     if (!messages.length) { sessionStorage.removeItem(STORAGE_KEY); return }
     // `fresh` (still typing out) is display state; a restored chat never retypes.
-    const plain = messages.map(({ id, role, text, error }) => (error ? { id, role, text, error } : { id, role, text }))
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(plain))
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages, (key, value) => (key === 'fresh' ? undefined : value)))
   } catch { /* storage unavailable (private mode) — the chat just won't survive a reload */ }
 }
 
@@ -64,19 +86,42 @@ function useMediaQuery(query) {
   return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false)
 }
 
-// Links in replies open in a new tab so the chat (and the page) stay put.
-const MD_COMPONENTS = {
-  a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
+const SITE_HOSTS = new Set(['sivashanmugavadivel.in', 'www.sivashanmugavadivel.in'])
+// Pages the app's router doesn't show: files such as
+// /appshare/privacy-policy.html, and /emergency (a page of its own).
+const NOT_ROUTER_PAGE = /\.[a-z0-9]+$|^\/emergency(\/|$)/i
+
+/* A link to a page of this site as a router path ("/about#journey"), or null
+   for anything else. Links to the live site count as this site's in dev too. */
+function sitePath(href) {
+  try {
+    const url = new URL(href, window.location.origin)
+    if (url.origin !== window.location.origin && !SITE_HOSTS.has(url.hostname)) return null
+    if (NOT_ROUTER_PAGE.test(url.pathname)) return null
+    return url.pathname + url.search + url.hash
+  } catch {
+    return null
+  }
 }
 
-function Markdown({ text }) {
-  return <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{text}</ReactMarkdown>
+/* Replies link to pages of the site ("More: [Rides & Routes](…)"). Those open
+   in this tab without a reload, so the chat keeps its conversation; other
+   links open in a new tab. onSiteLink runs when a site link is followed. */
+function Markdown({ text, onSiteLink }) {
+  const components = useMemo(() => ({
+    a: ({ href = '', children }) => {
+      const path = sitePath(href)
+      return path
+        ? <Link to={path} onClick={onSiteLink}>{children}</Link>
+        : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+    },
+  }), [onSiteLink])
+  return <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{text}</ReactMarkdown>
 }
 
-/* A reply that types itself out. Click it to show the rest at once. The
-   parent passes animate=false once it's done (or skipped), which shows the
-   full text from then on. */
-function TypedReply({ text, animate, onDone, onProgress }) {
+/* A reply that types itself out. The parent passes animate=false once it's
+   done (or skipped by clicking the bubble), which shows the full text. */
+function TypedReply({ text, animate, onDone, onProgress, onSiteLink }) {
   const [shown, setShown] = useState(0)
   const callbacks = useRef({ onDone, onProgress })
   useEffect(() => { callbacks.current = { onDone, onProgress } })
@@ -101,49 +146,94 @@ function TypedReply({ text, animate, onDone, onProgress }) {
 
   const typing = animate && shown < text.length
   return (
-    <div
-      className={`siva-chat__md${typing ? ' is-typing' : ''}`}
-      onClick={typing ? () => callbacks.current.onDone?.() : undefined}
-      title={typing ? 'Click to show the full answer' : undefined}
-    >
-      <Markdown text={animate ? text.slice(0, shown) : text} />
+    <div className={`soc-md${typing ? ' is-typing' : ''}`}>
+      <Markdown text={animate ? text.slice(0, shown) : text} onSiteLink={onSiteLink} />
     </div>
   )
 }
 
-function CloseIcon({ size }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-      <path d="M18 6 6 18M6 6l12 12" />
-    </svg>
-  )
-}
-
-export default function ChatBot({ open, onOpenChange }) {
+export default function ChatBot({ open, onOpenChange, greet = false }) {
   const [messages, setMessages] = useState(loadMessages)
+  // The first message, shown above the conversation but never sent with it.
+  // A restored conversation shows it as it is; a new one types it out.
+  const [welcome, setWelcome] = useState(() => (messages.length ? { text: welcomeText(), at: null, typing: false } : null))
   const [input, setInput] = useState('')
   const [pending, setPending] = useState(false)
   const [announcement, setAnnouncement] = useState('')
-  const [hintOn, dismissHint] = useHint('siva-ai')
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [timesShown, setTimesShown] = useState(() => new Set())
+  const [clearing, setClearing] = useState(false)
+  const [cleared, setCleared] = useState(false)
 
   const isPhone = useMediaQuery('(max-width: 640px)')
-  const isSmall = useMediaQuery('(max-width: 768px)') // matches SocialFAB's sizing
   const finePointer = useMediaQuery('(pointer: fine)')
-  const reduceMotion = useReducedMotion()
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
 
-  const fabRef = useRef(null)
-  const panelRef = useRef(null)
+  const charRef = useRef(null)
+  const ringTextRef = useRef(null)
+  const ringPathRef = useRef(null)
+  const winRef = useRef(null)
   const listRef = useRef(null)
+  const panelRef = useRef(null)
+  const formRef = useRef(null)
+  const qbtnRef = useRef(null)
   const inputRef = useRef(null)
   const abortRef = useRef(null)
+  const hopTimer = useRef(0)
+  const clearTimer = useRef(0)
   const stickToBottom = useRef(true)
 
-  const fabSize = isSmall ? 46 : 54
+  /* ── window: opening → open → closing → closed, so it can animate both ways ── */
+  const [phase, setPhase] = useState(open ? 'open' : 'closed')
+  const [phaseFor, setPhaseFor] = useState(open)
+  if (open !== phaseFor) {
+    setPhaseFor(open)
+    setPhase(reduceMotion ? (open ? 'open' : 'closed') : (open ? 'opening' : 'closing'))
+  }
+  useEffect(() => {
+    if (phase !== 'opening' && phase !== 'closing') return
+    const t = setTimeout(() => setPhase(phase === 'opening' ? 'open' : 'closed'), phase === 'opening' ? OPEN_MS : CLOSE_MS)
+    return () => clearTimeout(t)
+  }, [phase])
+
+  /* ── character: fade out, swap waving ⇄ thinking, fade back in ── */
+  const wantGif = CHARACTER[(open ? 'open' : 'closed') + (reduceMotion ? 'Still' : '')]
+  const [gif, setGif] = useState(wantGif)
+  useEffect(() => {
+    if (gif === wantGif) return
+    const t = setTimeout(() => setGif(wantGif), reduceMotion ? 0 : GIF_FADE_MS)
+    return () => clearTimeout(t)
+  }, [gif, wantGif, reduceMotion])
+  // Load the open-state character early so the swap is instant.
+  useEffect(() => { new Image().src = CHARACTER[reduceMotion ? 'openStill' : 'open'] }, [reduceMotion])
+
+  // Space the ring's letters so the text goes exactly once round the circle.
+  useLayoutEffect(() => {
+    const text = ringTextRef.current
+    const path = ringPathRef.current
+    let live = true
+    const fit = () => {
+      if (!live || !text || !path) return
+      text.style.letterSpacing = '0px'
+      let length = 0
+      try { length = text.getComputedTextLength() } catch { /* not rendered yet */ }
+      if (!length) return
+      const gap = (path.getTotalLength() - length) / RING_TEXT.length
+      text.style.letterSpacing = `${Math.max(0, gap).toFixed(3)}px`
+    }
+    fit()
+    document.fonts?.load("500 7px 'JetBrains Mono'").then(fit, () => {})
+    return () => { live = false }
+  }, [])
 
   useEffect(() => { saveMessages(messages) }, [messages])
 
-  // Cancel an in-flight request if the whole app unmounts.
-  useEffect(() => () => abortRef.current?.abort(), [])
+  // Cancel an in-flight request and timers if the whole app unmounts.
+  useEffect(() => () => {
+    abortRef.current?.abort()
+    clearTimeout(hopTimer.current)
+    clearTimeout(clearTimer.current)
+  }, [])
 
   /* ── scrolling ── follow new content unless the reader has scrolled up */
   const scrollToBottom = useCallback(() => {
@@ -156,26 +246,66 @@ export default function ChatBot({ open, onOpenChange }) {
     stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
   }
 
-  useLayoutEffect(() => { if (open) scrollToBottom() }, [open, messages, pending, scrollToBottom])
+  useLayoutEffect(() => {
+    if (open) scrollToBottom()
+  }, [open, messages, pending, welcome, scrollToBottom])
 
   /* ── open / close ── */
+  const hop = () => {
+    const el = charRef.current
+    if (!el || reduceMotion) return
+    clearTimeout(hopTimer.current)
+    el.classList.remove('is-hop')
+    void el.offsetWidth // restart the animation
+    el.classList.add('is-hop')
+    hopTimer.current = setTimeout(() => el.classList.remove('is-hop'), HOP_MS)
+  }
+
+  const shake = () => {
+    const el = formRef.current
+    if (!el) return
+    el.classList.remove('is-shake')
+    void el.offsetWidth
+    el.classList.add('is-shake')
+  }
+
   const openChat = () => {
-    dismissHint()
     stickToBottom.current = true
+    hop()
     onOpenChange(true)
   }
 
   const closeChat = useCallback(({ refocus = false } = {}) => {
-    // A reply still typing out finishes instantly; reopening shouldn't retype it.
+    // Anything still typing out finishes now; reopening shouldn't retype it.
     setMessages((ms) => (ms.some((m) => m.fresh) ? ms.map((m) => (m.fresh ? { ...m, fresh: false } : m)) : ms))
+    setWelcome((w) => (w?.typing ? { ...w, typing: false } : w))
+    setPanelOpen(false)
     onOpenChange(false)
-    if (refocus) requestAnimationFrame(() => fabRef.current?.focus())
+    if (refocus) charRef.current?.focus({ preventScroll: true })
   }, [onOpenChange])
 
-  // Focus the box on open — not on touch screens, where it would throw up the
-  // keyboard over the welcome message and suggestions.
+  // Following a link to one of the site's pages: on phones the chat covers
+  // the screen, so close it to show the page. Elsewhere it stays open beside
+  // the page, ready for the next question.
+  const onSiteLink = useCallback(() => {
+    if (isPhone) closeChat()
+  }, [isPhone, closeChat])
+
+  // The welcome types itself out shortly after the chat first opens (and
+  // again after Clear).
   useEffect(() => {
-    if (open && finePointer) inputRef.current?.focus({ preventScroll: true })
+    if (!open || welcome || clearing) return
+    const delay = reduceMotion ? 0 : cleared ? AFTER_CLEAR_DELAY_MS : WELCOME_DELAY_MS
+    const t = setTimeout(() => setWelcome({ text: welcomeText(), at: Date.now(), typing: !reduceMotion }), delay)
+    return () => clearTimeout(t)
+  }, [open, welcome, clearing, cleared, reduceMotion])
+
+  // Focus the box on open — not on touch screens, where it would throw up the
+  // keyboard over the welcome and suggestions.
+  useEffect(() => {
+    if (!open || !finePointer) return
+    const t = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 300)
+    return () => clearTimeout(t)
   }, [open, finePointer])
 
   // Phones: the window fills the screen, so stop the page scrolling under it,
@@ -187,7 +317,7 @@ export default function ChatBot({ open, onOpenChange }) {
     document.body.style.overflow = 'hidden'
 
     const vv = window.visualViewport
-    const el = panelRef.current
+    const el = winRef.current
     const fit = () => {
       if (!el || !vv) return
       el.style.top = `${vv.offsetTop}px`
@@ -206,20 +336,25 @@ export default function ChatBot({ open, onOpenChange }) {
     }
   }, [open, isPhone])
 
+  // The suggested-questions list takes focus when it opens.
+  useEffect(() => {
+    if (panelOpen) panelRef.current?.querySelector('.soc-q')?.focus({ preventScroll: true })
+  }, [panelOpen])
+
   /* ── talking to SIVA AI ── */
   async function request(text, previous) {
     const controller = new AbortController()
     abortRef.current = controller
     setPending(true)
-    setAnnouncement('SIVA AI is typing')
+    setAnnouncement(`${TITLE} is thinking`)
     try {
       const reply = await askSivaAI(text, previous, controller.signal)
-      setMessages((ms) => [...ms, { id: newId(), role: 'bot', text: reply, fresh: !reduceMotion }])
-      setAnnouncement(`SIVA AI: ${reply}`)
+      setMessages((ms) => [...ms, newMessage('bot', reply, { fresh: !reduceMotion })])
+      setAnnouncement(`${TITLE}: ${reply}`)
     } catch (err) {
       if (controller.signal.aborted) return // cleared while waiting
       const msg = err instanceof ChatError ? err.message : 'Something went wrong. Please try again.'
-      setMessages((ms) => [...ms, { id: newId(), role: 'bot', text: msg, error: true }])
+      setMessages((ms) => [...ms, newMessage('bot', msg, { error: true })])
       setAnnouncement(msg)
     } finally {
       if (abortRef.current === controller) {
@@ -231,11 +366,13 @@ export default function ChatBot({ open, onOpenChange }) {
 
   function send(raw) {
     const text = raw.trim().slice(0, MAX_MESSAGE_LENGTH)
-    if (!text || pending) return
-    // Any reply still typing out finishes now.
+    if (!text) return
+    if (pending) { shake(); return }
+    setPanelOpen(false)
+    // Anything still typing out finishes now.
     const previous = messages.map((m) => (m.fresh ? { ...m, fresh: false } : m))
-    setMessages([...previous, { id: newId(), role: 'user', text }])
-    setInput('')
+    setMessages([...previous, newMessage('user', text)])
+    setWelcome((w) => (w?.typing ? { ...w, typing: false } : w))
     stickToBottom.current = true
     request(text, previous)
   }
@@ -253,247 +390,265 @@ export default function ChatBot({ open, onOpenChange }) {
   function clearChat() {
     abortRef.current?.abort()
     abortRef.current = null
+    clearTimeout(clearTimer.current)
     setPending(false)
-    setMessages([])
-    setInput('')
+    setPanelOpen(false)
+    setTimesShown(new Set())
     setAnnouncement('Chat cleared')
-    inputRef.current?.focus({ preventScroll: true })
+    // Messages drop away, "Chat cleared" appears, then the welcome retypes.
+    const restart = () => {
+      setMessages([])
+      setWelcome(null)
+      setCleared(true)
+      setClearing(false)
+    }
+    if (reduceMotion || (!messages.length && !welcome)) { restart(); return }
+    setClearing(true)
+    clearTimer.current = setTimeout(restart, CLEAR_MS)
   }
 
   const finishTyping = useCallback((id) => {
+    if (id === 'welcome') {
+      setWelcome((w) => (w?.typing ? { ...w, typing: false } : w))
+      return
+    }
     setMessages((ms) => ms.map((m) => (m.id === id && m.fresh ? { ...m, fresh: false } : m)))
   }, [])
 
-  /* ── message box ── */
-  // Grow with the text, up to about five lines.
-  useLayoutEffect(() => {
-    const el = inputRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 132)}px`
-  }, [input, open])
-
-  const onInputKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+  // Clicking a message shows its date and time; clicking a reply that is
+  // still typing out shows the rest at once.
+  const toggleTime = (id) => {
+    setTimesShown((s) => {
+      const next = new Set(s)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+    setTimeout(scrollToBottom, 260)
+  }
+  const onBubble = (m, e) => {
+    if (e.target.closest('a, button')) return
+    if (m.fresh) finishTyping(m.id)
+    else if (m.at) toggleTime(m.id)
+  }
+  const onBubbleKey = (m, e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
       e.preventDefault()
-      send(input)
+      onBubble(m, e)
     }
   }
 
-  const onPanelKeyDown = (e) => {
-    if (e.key === 'Escape') { e.stopPropagation(); closeChat({ refocus: true }) }
+  /* ── keyboard and clicks around the window ── */
+  const onSubmit = (e) => {
+    e.preventDefault()
+    if (!input.trim() || pending) { shake(); return }
+    send(input)
+    setInput('')
   }
 
-  const lastMessage = messages.at(-1)
-  const nearLimit = input.length > MAX_MESSAGE_LENGTH - 200
+  const onKeyDown = (e) => {
+    if (e.key !== 'Escape' || !open) return
+    e.stopPropagation()
+    if (panelOpen) { setPanelOpen(false); qbtnRef.current?.focus(); return }
+    closeChat({ refocus: true })
+  }
 
-  const panelMotion = reduceMotion
-    ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
-    : isPhone
-      ? { initial: { y: '100%' }, animate: { y: 0 }, exit: { y: '100%' } }
-      : { initial: { opacity: 0, scale: 0.92, y: 16 }, animate: { opacity: 1, scale: 1, y: 0 }, exit: { opacity: 0, scale: 0.92, y: 16 } }
+  // A click anywhere else in the window closes the suggested-questions list.
+  const onWinClick = (e) => {
+    if (!panelOpen || panelRef.current?.contains(e.target) || qbtnRef.current?.contains(e.target)) return
+    setPanelOpen(false)
+  }
+
+  /* ── what to show ── */
+  const items = welcome
+    ? [{ id: 'welcome', role: 'bot', text: welcome.text, at: welcome.at, fresh: welcome.typing }, ...messages]
+    : messages
+  const lastMessage = messages.at(-1)
+  const typing = !!welcome?.typing || messages.some((m) => m.fresh)
+  const status = pending ? 'Thinking…' : typing ? 'Typing…' : 'Online'
+
+  const asked = useMemo(() => new Set(messages.filter((m) => m.role === 'user').map((m) => m.text)), [messages])
+  const notAsked = QUESTIONS.filter((q) => !asked.has(q))
+  const chips = welcome && !welcome.typing && !clearing
+    ? (notAsked.length ? notAsked : QUESTIONS).slice(0, QUICK_CHIPS)
+    : []
 
   return (
-    <MotionConfig reducedMotion="user">
+    <div className={`soc${phase !== 'closed' ? ' is-open' : ''}`} onKeyDown={onKeyDown}>
       {/* Screen readers hear each reply once, whole — not the typing animation. */}
-      <div className="siva-chat-sr" aria-live="polite" aria-atomic="true">{announcement}</div>
+      <div className="soc-sr" aria-live="polite" aria-atomic="true">{announcement}</div>
 
-      {/* ── Floating button ── */}
-      <div className="siva-chat-fab-wrap" style={{ width: fabSize, height: fabSize }}>
-        <InteractiveHint
-          show={hintOn && !open}
-          label="👋 Ask SIVA AI"
-          style={{ left: fabSize + 12, bottom: (fabSize - 36) / 2 }}
-          delay={2}
-          autoHide={8000}
+      {/* ── The character, inside its turning ring ── */}
+      <button
+        ref={charRef}
+        type="button"
+        className="soc-char"
+        onClick={() => (open ? closeChat() : openChat())}
+        aria-label={open ? 'Close chat' : `Chat with ${TITLE}`}
+        aria-expanded={open}
+        aria-controls="soc-win"
+      >
+        <span className="soc-aura" aria-hidden="true">
+          <svg className="soc-ring" viewBox="0 0 100 100">
+            <defs>
+              <path ref={ringPathRef} id="soc-ring-path" d="M50,50 m-43,0 a43,43 0 1,1 86,0 a43,43 0 1,1 -86,0" />
+              <linearGradient id="soc-ring-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" style={{ stopColor: 'var(--soc-ring-1)' }} />
+                <stop offset=".5" style={{ stopColor: 'var(--soc-ring-2)' }} />
+                <stop offset="1" style={{ stopColor: 'var(--soc-ring-3)' }} />
+              </linearGradient>
+            </defs>
+            <text ref={ringTextRef} fill="url(#soc-ring-grad)">
+              <textPath href="#soc-ring-path">{RING_TEXT}</textPath>
+            </text>
+          </svg>
+        </span>
+        <img
+          className="soc-gif"
+          src={gif}
+          style={gif !== wantGif ? { opacity: 0 } : undefined}
+          alt=""
+          draggable="false"
+          decoding="async"
         />
-        <motion.button
-          ref={fabRef}
-          type="button"
-          className={`siva-chat-fab${hintOn && !open ? ' is-new' : ''}`}
-          onClick={() => (open ? closeChat() : openChat())}
-          initial={{ opacity: 0, scale: 0.6 }}
-          animate={{ opacity: 1, scale: 1 }}
-          whileHover={{ scale: 1.08 }}
-          whileTap={{ scale: 0.92 }}
-          transition={{ type: 'spring', stiffness: 300, damping: 22 }}
-          style={{ width: fabSize, height: fabSize }}
-          aria-label={open ? 'Close SIVA AI chat' : 'Chat with SIVA AI'}
-          aria-expanded={open}
-          aria-controls="siva-chat-panel"
-        >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.span
-              key={open ? 'close' : 'chat'}
-              initial={{ rotate: -90, opacity: 0 }}
-              animate={{ rotate: 0, opacity: 1 }}
-              exit={{ rotate: 90, opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="siva-chat-fab__face"
-            >
-              {open
-                ? <CloseIcon size={fabSize * 0.4} />
-                : <img className="siva-chat-fab__img" src={reduceMotion ? CHARACTER_STILL : CHARACTER} alt="" decoding="async" />}
-            </motion.span>
-          </AnimatePresence>
-        </motion.button>
-      </div>
+      </button>
+
+      <ChatGreeting enabled={greet} chatOpen={open} reduceMotion={reduceMotion} />
 
       {/* ── Chat window ── */}
-      <AnimatePresence>
-        {open && (
-          <motion.section
-            ref={panelRef}
-            id="siva-chat-panel"
-            className="siva-chat"
-            role="dialog"
-            aria-modal={isPhone || undefined}
-            aria-label="SIVA AI chat"
-            onKeyDown={onPanelKeyDown}
-            {...panelMotion}
-            transition={isPhone && !reduceMotion
-              ? { type: 'spring', stiffness: 320, damping: 34 }
-              : { type: 'spring', stiffness: 380, damping: 30 }}
-          >
-            <header className="siva-chat__header">
-              <span className="siva-chat__avatar">
-                <img src={CHARACTER_STILL} alt="" />
-                <i aria-hidden="true" />
-              </span>
-              <div className="siva-chat__title">
-                <strong>SIVA AI</strong>
-                <span>{pending ? 'Typing…' : "Siva's portfolio assistant"}</span>
-              </div>
-              <button
-                type="button"
-                className="siva-chat__hbtn"
-                onClick={clearChat}
-                disabled={!messages.length && !pending}
-                title="Clear the conversation"
+      <section
+        ref={winRef}
+        id="soc-win"
+        className={`soc-win${phase === 'opening' ? ' is-opening' : ''}${phase === 'closing' ? ' is-closing' : ''}`}
+        role="dialog"
+        aria-modal={isPhone || undefined}
+        aria-label={`Chat with ${TITLE}`}
+        hidden={phase === 'closed'}
+        onClick={onWinClick}
+      >
+        <header className="soc-head">
+          <img className="soc-avatar" src={AVATAR} alt="" />
+          <div className="soc-title">
+            <b>{TITLE}</b>
+            <small className="soc-status">{status}</small>
+          </div>
+          <button type="button" className="soc-hbtn soc-clear" onClick={clearChat} aria-label="Clear chat" title="Clear chat">
+            <Icon name="eraser" />
+          </button>
+          <button type="button" className="soc-hbtn soc-close" onClick={() => closeChat({ refocus: true })} aria-label="Close chat" title="Close">
+            <Icon name="x" />
+          </button>
+        </header>
+
+        <div className={`soc-msgs${clearing ? ' is-clearing' : ''}`} ref={listRef} onScroll={onListScroll}>
+          {cleared && <div className="soc-note">Chat cleared</div>}
+
+          {items.map((m) => {
+            const clickable = !!(m.fresh || m.at)
+            return (
+              <div
+                key={m.id}
+                className={`soc-m soc-m--${m.role === 'user' ? 'me' : 'bot'}${m.error ? ' soc-m--error' : ''}${timesShown.has(m.id) ? ' show-time' : ''}`}
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
-                </svg>
-                Clear
-              </button>
-              <button
-                type="button"
-                className="siva-chat__hbtn siva-chat__hbtn--icon"
-                onClick={() => closeChat({ refocus: true })}
-                aria-label="Close chat"
-              >
-                <CloseIcon size={16} />
-              </button>
-            </header>
-
-            <div className="siva-chat__list" ref={listRef} onScroll={onListScroll}>
-              <div className="siva-chat__row">
-                <div className="siva-chat__bubble siva-chat__bubble--bot siva-chat__welcome">
-                  <strong>Hi! I&apos;m SIVA AI 👋</strong>
-                  <p>
-                    I can tell you about Siva&apos;s work in industrial automation, his software
-                    skills and his projects. What would you like to know?
-                  </p>
-                </div>
-              </div>
-
-              {messages.length === 0 && !pending && (
-                <div className="siva-chat__suggestions" role="group" aria-label="Suggested questions">
-                  {SUGGESTIONS.map((q, i) => (
-                    <motion.button
-                      key={q}
-                      type="button"
-                      className="siva-chat__chip"
-                      onClick={() => send(q)}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.12 + i * 0.05, duration: 0.25 }}
-                    >
-                      {q}
-                    </motion.button>
-                  ))}
-                </div>
-              )}
-
-              {messages.map((m) => (
-                <motion.div
-                  key={m.id}
-                  className={`siva-chat__row${m.role === 'user' ? ' siva-chat__row--user' : ''}`}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                <div
+                  className="soc-b"
+                  role={m.error ? 'alert' : undefined}
+                  tabIndex={clickable ? 0 : undefined}
+                  title={m.fresh ? 'Show the full answer' : m.at ? 'Show time' : undefined}
+                  onClick={clickable ? (e) => onBubble(m, e) : undefined}
+                  onKeyDown={clickable ? (e) => onBubbleKey(m, e) : undefined}
                 >
-                  {m.role === 'user' ? (
-                    <div className="siva-chat__bubble siva-chat__bubble--user">{m.text}</div>
-                  ) : m.error ? (
-                    <div className="siva-chat__bubble siva-chat__bubble--error" role="alert">
+                  {m.role === 'user' ? m.text : m.error ? (
+                    <>
                       <span>{m.text}</span>
                       {m === lastMessage && !pending && (
-                        <button type="button" className="siva-chat__retry" onClick={retry}>Try again</button>
+                        <button type="button" className="soc-retry" onClick={retry}>Try again</button>
                       )}
-                    </div>
+                    </>
                   ) : (
-                    <div className="siva-chat__bubble siva-chat__bubble--bot">
-                      <TypedReply
-                        text={m.text}
-                        animate={!!m.fresh}
-                        onDone={() => finishTyping(m.id)}
-                        onProgress={scrollToBottom}
-                      />
-                    </div>
+                    <TypedReply
+                      text={m.text}
+                      animate={!!m.fresh}
+                      onDone={() => finishTyping(m.id)}
+                      onProgress={scrollToBottom}
+                      onSiteLink={onSiteLink}
+                    />
                   )}
-                </motion.div>
-              ))}
-
-              {pending && (
-                <motion.div
-                  className="siva-chat__row"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                >
-                  <div className="siva-chat__bubble siva-chat__bubble--bot siva-chat__dots" aria-label="SIVA AI is typing">
-                    <span /><span /><span />
-                  </div>
-                </motion.div>
-              )}
-            </div>
-
-            <form
-              className="siva-chat__composer"
-              onSubmit={(e) => { e.preventDefault(); send(input) }}
-            >
-              <div className="siva-chat__field">
-                <textarea
-                  ref={inputRef}
-                  rows={1}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={onInputKeyDown}
-                  maxLength={MAX_MESSAGE_LENGTH}
-                  placeholder="Ask about Siva…"
-                  aria-label="Message SIVA AI"
-                  enterKeyHint="send"
-                />
-                <button
-                  type="submit"
-                  className="siva-chat__send"
-                  disabled={!input.trim() || pending}
-                  aria-label="Send message"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
-                  </svg>
-                </button>
+                </div>
+                {m.at && (
+                  <time className="soc-time" dateTime={new Date(m.at).toISOString()}>{timeFormat.format(m.at)}</time>
+                )}
               </div>
-              <p className="siva-chat__note">
-                {nearLimit
-                  ? `${input.length} / ${MAX_MESSAGE_LENGTH} characters`
-                  : 'AI answers can be wrong. Check important details with Siva.'}
-              </p>
-            </form>
-          </motion.section>
-        )}
-      </AnimatePresence>
-    </MotionConfig>
+            )
+          })}
+
+          {pending && (
+            <div className="soc-m soc-m--think">
+              <div className="soc-b" aria-hidden="true"><span className="soc-dots"><i /><i /><i /></span></div>
+            </div>
+          )}
+        </div>
+
+        <div ref={panelRef} className="soc-panel" id="soc-panel" role="dialog" aria-label="Suggested questions" hidden={!panelOpen}>
+          <div className="soc-panel-head"><Icon name="bulb" /> Suggested questions</div>
+          <div className="soc-panel-list">
+            {QUESTIONS.map((q, i) => {
+              const done = asked.has(q)
+              return (
+                <button
+                  key={q}
+                  type="button"
+                  className={`soc-q${done ? ' is-asked' : ''}`}
+                  style={{ '--i': i }}
+                  onClick={() => send(q)}
+                >
+                  <span>{q}</span>
+                  <Icon name={done ? 'check' : 'arrowUpRight'} />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className={`soc-chips${pending || typing ? ' is-hidden' : ''}`}>
+          {chips.map((q, i) => (
+            // Keyed by the conversation's length too, so they replay their entrance after each answer.
+            <button key={`${messages.length}-${q}`} type="button" className="soc-chip" style={{ '--i': i }} onClick={() => send(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+
+        <form ref={formRef} className="soc-form" onSubmit={onSubmit}>
+          <button
+            ref={qbtnRef}
+            type="button"
+            className="soc-qbtn"
+            onClick={() => setPanelOpen((v) => !v)}
+            aria-label="Suggested questions"
+            title="Suggested questions"
+            aria-expanded={panelOpen}
+            aria-controls="soc-panel"
+          >
+            <Icon name="bulb" />
+          </button>
+          <input
+            ref={inputRef}
+            className="soc-input"
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            maxLength={MAX_MESSAGE_LENGTH}
+            autoComplete="off"
+            enterKeyHint="send"
+            placeholder="Type a message…"
+            aria-label={`Message ${TITLE}`}
+          />
+          <button type="submit" className="soc-send" aria-label="Send message">
+            <Icon name="arrowUp" />
+          </button>
+        </form>
+      </section>
+    </div>
   )
 }

@@ -190,6 +190,14 @@ export default function SocialFAB() {
   const [hoveredKey, setHoveredKey] = useState(null)
   const [isMobile, setIsMobile] = useState(false)
   const [fabHintOn, dismissFabHint] = useHint('fab')
+  // The AI Assistant's home-page greeting (chat/ChatGreeting.jsx) runs across
+  // to this corner on phones; hold the hint back while it's talking.
+  const [aiGreeting, setAiGreeting] = useState(false)
+  useEffect(() => {
+    const onGreeting = (e) => setAiGreeting(!!e.detail)
+    window.addEventListener('siva-ai-greeting', onGreeting)
+    return () => window.removeEventListener('siva-ai-greeting', onGreeting)
+  }, [])
 
   useEffect(() => { chatOpenRef.current = chatOpen }, [chatOpen])
 
@@ -832,7 +840,7 @@ export default function SocialFAB() {
       {/* First-visit hint — above the closed FAB only, so it never collides
           with the fanned icons or the WhatsApp invite bubble */}
       <InteractiveHint
-        show={fabHintOn && !isOpen && !chatOpen}
+        show={fabHintOn && !isOpen && !chatOpen && !aiGreeting}
         label="👋 Tap to connect"
         style={{ right: 0, bottom: fabSize + 14 }}
         delay={1.2}

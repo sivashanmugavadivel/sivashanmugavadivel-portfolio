@@ -357,15 +357,6 @@ code {
   to   { opacity: 1; }
 }
 
-/* SmartToast mobile: force text wrap on all toast designs */
-.smart-toast-mobile * {
-  white-space: normal !important;
-}
-.smart-toast-mobile > * {
-  width: 100% !important;
-  box-sizing: border-box !important;
-}
-
 /* Loading screen mobile overrides */
 @media (max-width: 639px) {
   /* Shrink GIF on mobile */

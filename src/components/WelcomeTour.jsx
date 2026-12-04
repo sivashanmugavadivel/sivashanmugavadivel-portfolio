@@ -159,16 +159,27 @@ export default function WelcomeTour({ preview = false }) {
     // hero name finishes typing.
     const t = setTimeout(() => {
       setOpen(true)
-      window.dispatchEvent(new Event('welcome-tour-shown'))   // cue the welcome toast
+      window.dispatchEvent(new Event('welcome-tour-shown'))
     }, HERO_TYPE_MS + TOUR_AFTER_TYPE_MS)
     return () => clearTimeout(t)
   }, [preview])
+
+  // The AI Assistant's home-page greeting waits for this (its button sits
+  // under the tour's backdrop until then).
+  const closeTour = () => {
+    dismissHint('welcome')
+    setOpen(false)
+    window.dispatchEvent(new Event('welcome-tour-closed'))
+  }
 
   // Last-page close: the component plays its NATIVE fold (same as the original).
   // Don't touch it — just clean up AFTER the fold has fully finished (~1s), so
   // the fold transition is never cut short.
   const finish = () => {
-    const done = () => { if (!preview) dismissHint('welcome'); setOpen(false) }
+    const done = () => {
+      if (preview) { setOpen(false); return }
+      closeTour()
+    }
     const sheet = wrapRef.current?.querySelector('.framer-1qsw93b')
     if (!sheet) { setTimeout(done, 1200); return }
     // Watch the paper's transform: wait until the fold actually STARTS moving
@@ -187,7 +198,7 @@ export default function WelcomeTour({ preview = false }) {
 
   const dismiss = () => {
     if (preview) { setIdx(0); setResetKey((k) => k + 1); return }
-    dismissHint('welcome'); setOpen(false)
+    closeTour()
   }
 
   // Paper stack "send-to-back" — like taking the top sheet off a stack and
