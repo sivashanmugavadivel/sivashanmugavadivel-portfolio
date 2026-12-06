@@ -1,0 +1,83 @@
+name: Update SIVA AI's website pages
+
+# After a push to main that changes the site, rebuilds website-pages.json
+# (what the chat assistant knows about the site's pages, made by
+# scripts/siva-ai-website-pages.mjs) and puts it in the chat Worker's KV
+# namespace, so the assistant knows about new rides, vlogs and posts within
+# 5 minutes. The other knowledge files are written by hand and stay private:
+# this leaves them alone.
+#
+# Needs, in Settings → Secrets and variables → Actions:
+#   secret    CLOUDFLARE_API_TOKEN         an API token with the permission
+#                                          Account → Workers KV Storage → Edit
+#   variable  CLOUDFLARE_ACCOUNT_ID
+#   variable  SIVA_KNOWLEDGE_NAMESPACE_ID  the ID of the SIVA_KNOWLEDGE namespace
+#                                          (Storage & Databases → Workers KV)
+# Until all three are set, the run stops at the first job with a note.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/siva-ai-website-pages.mjs'
+      - '.github/workflows/siva-ai-knowledge.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push makes an older run pointless.
+concurrency:
+  group: siva-ai-knowledge
+  cancel-in-progress: true
+
+jobs:
+  # Secrets can't be tested in a job's `if`, so this job says whether they are set.
+  settings:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          NAMESPACE_ID: ${{ vars.SIVA_KNOWLEDGE_NAMESPACE_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$NAMESPACE_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipped: set the CLOUDFLARE_API_TOKEN secret and the CLOUDFLARE_ACCOUNT_ID and SIVA_KNOWLEDGE_NAMESPACE_ID variables to keep SIVA AI's website pages up to date."
+          fi
+
+  upload:
+    needs: settings
+    if: needs.settings.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # pnpm's version comes from package.json, as in deploy.yml.
+      - uses: pnpm/action-setup@v3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install
+      - name: Build website-pages.json
+        run: pnpm siva-ai:pages "$RUNNER_TEMP/website-pages.json"
+      - name: Put it in the SIVA_KNOWLEDGE namespace
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          NAMESPACE_ID: ${{ vars.SIVA_KNOWLEDGE_NAMESPACE_ID }}
+        run: |
+          curl --fail-with-body -sS -X PUT \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces/$NAMESPACE_ID/values/website-pages.json" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary "@$RUNNER_TEMP/website-pages.json"
+          echo
+          pages=$(node -p "require(process.argv[1]).pages.length" "$RUNNER_TEMP/website-pages.json")
+          echo "Uploaded website-pages.json with $pages pages. The chat uses it within 5 minutes." >> "$GITHUB_STEP_SUMMARY"

@@ -10,7 +10,9 @@
  * writes cloudflare/knowledge-base/knowledge/website-pages.json (not in git,
  * like the other knowledge files). Put its contents in the SIVA_KNOWLEDGE KV
  * namespace under the key website-pages.json; the chat uses it within 5
- * minutes. Run it again after changing the website's content. Each page's
+ * minutes. Run it again after changing the website's content (the workflow
+ * .github/workflows/siva-ai-knowledge.yml does that and the upload after each
+ * push to main, once its Cloudflare settings are in GitHub). Each page's
  * text is a list of lines, so it can also be edited in KV by hand (running
  * this again replaces those edits).
  *
