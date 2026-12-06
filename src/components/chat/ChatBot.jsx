@@ -2,9 +2,11 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, use
 import { Link } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { askSivaAI, ChatError, MAX_MESSAGE_LENGTH } from './chatApi'
+import { askSivaAI, ChatError, cleanFollowUps, MAX_MESSAGE_LENGTH } from './chatApi'
 import { TITLE, RING_TEXT, QUESTIONS, welcomeText } from './chatText'
+import { createTurnstile, turnstileEnabled } from './turnstile'
 import ChatGreeting from './ChatGreeting'
+import ChatContact from './ChatContact'
 import Icon from './Icon'
 import './ChatBot.css'
 
@@ -17,9 +19,12 @@ import './ChatBot.css'
  * visitors (ChatGreeting) when `greet` is set.
  *
  * Answers come from Google Gemini through the Cloudflare Worker (chatApi.js),
- * as Markdown; links to the site's own pages open in this tab. The
- * conversation lives in sessionStorage: it survives page changes and reloads
- * in this tab, and is gone when the tab closes or Clear is pressed.
+ * as Markdown, and appear as they are written; links to the site's own pages
+ * open in this tab. With each answer the model suggests what to ask next (the
+ * chips above the message box), and when the visitor wants to reach Siva the
+ * answer ends with ways to (ChatContact). The conversation lives in
+ * sessionStorage: it survives page changes and reloads in this tab, and is
+ * gone when the tab closes or Clear is pressed.
  */
 
 // Waving while closed, thinking while open: 256 px WebPs made from the GIFs
@@ -62,8 +67,15 @@ function loadMessages() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY))
     if (!Array.isArray(saved)) return []
-    return saved.filter((m) => m && typeof m.id === 'string' && typeof m.text === 'string'
-      && (m.role === 'user' || m.role === 'bot'))
+    return saved
+      .filter((m) => m && typeof m.id === 'string' && typeof m.text === 'string'
+        && (m.role === 'user' || m.role === 'bot') && !m.streaming)
+      .map((m) => ({
+        ...m,
+        model: typeof m.model === 'string' ? m.model : undefined,
+        followUps: m.followUps === undefined ? undefined : cleanFollowUps(m.followUps),
+        contact: m.contact === true || undefined,
+      }))
   } catch {
     return []
   }
@@ -71,9 +83,11 @@ function loadMessages() {
 
 function saveMessages(messages) {
   try {
-    if (!messages.length) { sessionStorage.removeItem(STORAGE_KEY); return }
+    // An answer still arriving isn't kept: after a reload it would stay half written.
+    const done = messages.filter((m) => !m.streaming)
+    if (!done.length) { sessionStorage.removeItem(STORAGE_KEY); return }
     // `fresh` (still typing out) is display state; a restored chat never retypes.
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages, (key, value) => (key === 'fresh' ? undefined : value)))
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(done, (key, value) => (key === 'fresh' ? undefined : value)))
   } catch { /* storage unavailable (private mode) — the chat just won't survive a reload */ }
 }
 
@@ -120,8 +134,10 @@ function Markdown({ text, onSiteLink }) {
 }
 
 /* A reply that types itself out. The parent passes animate=false once it's
-   done (or skipped by clicking the bubble), which shows the full text. */
-function TypedReply({ text, animate, onDone, onProgress, onSiteLink }) {
+   done (or skipped by clicking the bubble), which shows the full text. A
+   streamed reply isn't animated (it grows as it arrives) but shows the caret
+   while `streaming`. */
+function TypedReply({ text, animate, streaming, onDone, onProgress, onSiteLink }) {
   const [shown, setShown] = useState(0)
   const callbacks = useRef({ onDone, onProgress })
   useEffect(() => { callbacks.current = { onDone, onProgress } })
@@ -144,7 +160,7 @@ function TypedReply({ text, animate, onDone, onProgress, onSiteLink }) {
     return () => cancelAnimationFrame(raf)
   }, [animate, text])
 
-  const typing = animate && shown < text.length
+  const typing = streaming || (animate && shown < text.length)
   return (
     <div className={`soc-md${typing ? ' is-typing' : ''}`}>
       <Markdown text={animate ? text.slice(0, shown) : text} onSiteLink={onSiteLink} />
@@ -179,6 +195,8 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
   const qbtnRef = useRef(null)
   const inputRef = useRef(null)
   const abortRef = useRef(null)
+  const turnstileBoxRef = useRef(null)
+  const turnstileRef = useRef(null)
   const hopTimer = useRef(0)
   const clearTimer = useRef(0)
   const stickToBottom = useRef(true)
@@ -340,6 +358,17 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
     }
   }, [open, isPhone])
 
+  // The bot check (turnstile.js) starts when the chat first opens, so a token
+  // is usually ready by the first question, and stays for later questions.
+  useEffect(() => {
+    if (!open || !turnstileEnabled || turnstileRef.current || !turnstileBoxRef.current) return
+    turnstileRef.current = createTurnstile(turnstileBoxRef.current)
+  }, [open])
+  useEffect(() => () => {
+    turnstileRef.current?.destroy()
+    turnstileRef.current = null
+  }, [])
+
   // The suggested-questions list takes focus when it opens.
   useEffect(() => {
     if (panelOpen) panelRef.current?.querySelector('.soc-q')?.focus({ preventScroll: true })
@@ -351,14 +380,49 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
     abortRef.current = controller
     setPending(true)
     setAnnouncement(`${TITLE} is thinking`)
+
+    // The answer appears as it arrives, in a message that grows; screen
+    // readers hear it once it's whole.
+    const replyId = newMessage('bot', '').id
+    let streamed = false
+    const onText = (soFar) => {
+      if (controller.signal.aborted) return
+      const first = !streamed
+      streamed = true
+      setMessages((ms) => (first
+        ? [...ms, newMessage('bot', soFar, { id: replyId, streaming: true })]
+        : ms.map((m) => (m.id === replyId ? { ...m, text: soFar } : m))))
+    }
+
     try {
-      const reply = await askSivaAI(text, previous, controller.signal)
-      setMessages((ms) => [...ms, newMessage('bot', reply, { fresh: !reduceMotion })])
-      setAnnouncement(`${TITLE}: ${reply}`)
+      let reply
+      for (let attempt = 1; ; attempt++) {
+        const turnstile = await turnstileRef.current?.take(controller.signal)
+        if (controller.signal.aborted) return
+        try {
+          reply = await askSivaAI(text, previous, { signal: controller.signal, turnstile, onText })
+          break
+        } catch (err) {
+          // A token that didn't pass (expired, say) gets one more try with a fresh one.
+          if (attempt === 1 && err instanceof ChatError && err.code === 'verify' && !streamed) continue
+          throw err
+        }
+      }
+      const { text: answer, model, followUps, contact } = reply
+      const extra = {
+        model,
+        ...(followUps.length ? { followUps } : {}),
+        ...(contact ? { contact } : {}),
+      }
+      setMessages((ms) => (streamed
+        ? ms.map((m) => (m.id === replyId ? { id: m.id, role: 'bot', text: answer, at: m.at, ...extra } : m))
+        : [...ms, newMessage('bot', answer, { fresh: !reduceMotion, ...extra })]))
+      setAnnouncement(`${TITLE}: ${answer}`)
     } catch (err) {
       if (controller.signal.aborted) return // cleared while waiting
       const msg = err instanceof ChatError ? err.message : 'Something went wrong. Please try again.'
-      setMessages((ms) => [...ms, newMessage('bot', msg, { error: true })])
+      // A half-written answer goes; Try again asks for it afresh.
+      setMessages((ms) => [...ms.filter((m) => m.id !== replyId), newMessage('bot', msg, { error: true })])
       setAnnouncement(msg)
     } finally {
       if (abortRef.current === controller) {
@@ -396,6 +460,7 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
     abortRef.current = null
     clearTimeout(clearTimer.current)
     setPending(false)
+    setMessages((ms) => (ms.some((m) => m.streaming) ? ms.map((m) => (m.streaming ? { ...m, streaming: false } : m)) : ms))
     setPanelOpen(false)
     setTimesShown(new Set())
     setAnnouncement('Chat cleared')
@@ -468,14 +533,22 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
     ? [{ id: 'welcome', role: 'bot', text: welcome.text, at: welcome.at, fresh: welcome.typing }, ...messages]
     : messages
   const lastMessage = messages.at(-1)
+  const streaming = messages.some((m) => m.streaming)
   const typing = !!welcome?.typing || messages.some((m) => m.fresh)
-  const status = pending ? 'Thinking…' : typing ? 'Typing…' : 'Online'
+  const status = streaming ? 'Typing…' : pending ? 'Thinking…' : typing ? 'Typing…' : 'Online'
 
   const asked = useMemo(() => new Set(messages.filter((m) => m.role === 'user').map((m) => m.text)), [messages])
   const notAsked = QUESTIONS.filter((q) => !asked.has(q))
-  const chips = welcome && !welcome.typing && !clearing
-    ? (notAsked.length ? notAsked : QUESTIONS).slice(0, QUICK_CHIPS)
+  // After an answer: the follow-up questions the model suggested with it.
+  // Otherwise (and with older answers that came without), the fixed ones.
+  const followUps = lastMessage?.role === 'bot' && !lastMessage.error
+    ? (lastMessage.followUps || []).filter((q) => !asked.has(q))
     : []
+  const chips = welcome && !welcome.typing && !clearing
+    ? (followUps.length ? followUps : (notAsked.length ? notAsked : QUESTIONS).slice(0, QUICK_CHIPS))
+    : []
+  // The ways to reach Siva go under the latest answer that offered them.
+  const contactId = useMemo(() => messages.findLast((m) => m.role === 'bot' && m.contact)?.id, [messages])
 
   return (
     <div className={`soc${phase !== 'closed' ? ' is-open' : ''}`} onKeyDown={onKeyDown}>
@@ -572,20 +645,24 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
                     <TypedReply
                       text={m.text}
                       animate={!!m.fresh}
+                      streaming={!!m.streaming}
                       onDone={() => finishTyping(m.id)}
                       onProgress={scrollToBottom}
                       onSiteLink={onSiteLink}
                     />
                   )}
                 </div>
+                {/* which Gemini model wrote the answer, once it has typed out */}
+                {m.model && !m.fresh && <span className="soc-model">via {m.model}</span>}
                 {m.at && (
                   <time className="soc-time" dateTime={new Date(m.at).toISOString()}>{timeFormat.format(m.at)}</time>
                 )}
+                {m.id === contactId && !m.fresh && <ChatContact onGrow={scrollToBottom} />}
               </div>
             )
           })}
 
-          {pending && (
+          {pending && !streaming && (
             <div className="soc-m soc-m--think">
               <div className="soc-b" aria-hidden="true"><span className="soc-dots"><i /><i /><i /></span></div>
             </div>
@@ -612,6 +689,9 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
             })}
           </div>
         </div>
+
+        {/* Turnstile's checkbox, on the rare occasions Cloudflare asks for one */}
+        <div ref={turnstileBoxRef} className="soc-ts" />
 
         <div className={`soc-chips${pending || typing ? ' is-hidden' : ''}`}>
           {chips.map((q, i) => (

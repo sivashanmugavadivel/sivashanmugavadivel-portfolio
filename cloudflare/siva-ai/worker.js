@@ -13,6 +13,20 @@
  *   SIVA_KNOWLEDGE   KV namespace binding holding the knowledge files
  *                    (KNOWLEDGE_FILES) and the website's pages
  *                    (WEBSITE_PAGES_FILE)
+ * and, to turn on the bot check (see 10. PROTECTING THE FREE QUOTA):
+ *   TURNSTILE_SECRET_KEY  secret, the Cloudflare Turnstile widget's secret
+ *                    key. Set it only once the website sends Turnstile
+ *                    tokens (VITE_TURNSTILE_SITE_KEY), or every question is
+ *                    turned away.
+ *
+ * Answers stream: a request with `stream: true` gets the answer as it is
+ * written, one JSON object a line (application/x-ndjson):
+ *   { "t": "delta", "text": "…" }   more of the answer
+ *   { "t": "done", "text", "model", "followUps", "contact" }   the whole answer
+ *   { "t": "error", "message" }      it broke off
+ * Without `stream`, one JSON reply: { success, reply, model, followUps, contact }.
+ * `followUps` are up to three questions to suggest next; `contact` is true
+ * when the visitor wants to reach Siva (the chat then shows ways to).
  */
 
 // ==========================================
@@ -44,13 +58,18 @@ const GEMINI_MODELS = [
 
 const MAX_MESSAGE_LENGTH = 2000;
 
-// The website stops waiting after 30 seconds, so the Worker must answer
-// before that.
+// The website stops waiting for the first words after 30 seconds, so a
+// model must have started its answer before that.
 const TOTAL_TIMEOUT_MS = 25000;
 
-// If a model hasn't answered after this long, the next model is asked as
-// well, and whichever answers first is used. A model that fails is
-// replaced by the next one straight away.
+// Once an answer is streaming: how long it may pause between pieces, and
+// how long it may take in all, before it is cut off.
+const STREAM_IDLE_MS = 15000;
+const STREAM_MAX_MS = 60000;
+
+// If a model hasn't started answering after this long, the next model is
+// asked as well, and whichever starts first is used. A model that fails
+// is replaced by the next one straight away.
 const HEDGE_AFTER_MS = 6000;
 
 // How long a model is moved to the back of the list after it was
@@ -67,8 +86,8 @@ const UNUSABLE_MODEL_COOLDOWN_MS = 60 * 60 * 1000;
 const THINKING_LEVEL = "low";
 
 // Thinking tokens count toward this limit, so leave room for the answer
-// (answers about a topic go into detail).
-const MAX_OUTPUT_TOKENS = 1536;
+// (answers about a topic go into detail) and the REPLY FORMAT block.
+const MAX_OUTPUT_TOKENS = 1600;
 
 // Conversation history sent by the website's chat, so follow-up
 // questions ("tell me more about that") have context.
@@ -111,6 +130,17 @@ const KNOWLEDGE_FILES = [
 ];
 
 // life-experiences.json is intentionally excluded.
+
+// How many questions one visitor (IP address) may ask, per window. A
+// person reading the answers stays well inside these; a script asking in
+// a loop does not. Counted per Worker instance, so it is a speed bump
+// rather than an exact limit; the Turnstile check is what stops scripts.
+const VISITOR_LIMITS = [
+  { windowMs: 60 * 1000, max: 8 },
+  { windowMs: 60 * 60 * 1000, max: 60 }
+];
+
+const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
 // ==========================================
 // 2. BASE SYSTEM PROMPT
@@ -186,6 +216,42 @@ TAGLINE:
 Use the exact tagline "Create Your Own Life"
 when a tagline is needed.
 `;
+
+// What every reply ends with, for the website rather than the visitor.
+// The Worker cuts it off (ReplySplitter) before the answer is shown.
+const META_MARKER = "<<<";
+
+const REPLY_FORMAT = `
+==========================================
+REPLY FORMAT
+==========================================
+
+Write your answer for the visitor first. Then always end the reply with
+this block, after a blank line, exactly in this form:
+
+${META_MARKER}
+FOLLOW-UP: <a question the visitor might ask next>
+FOLLOW-UP: <another one>
+FOLLOW-UP: <another one>
+CONTACT: <yes or no>
+
+FOLLOW-UP: two or three short questions (at most 8 words each), written
+the way the visitor would ask them, about Siva in the third person (for
+example "What bike does he ride?"). Only suggest questions that the
+knowledge base or the website can answer, that follow on from this
+conversation, and that the visitor has not asked already.
+
+CONTACT: yes when the visitor wants to contact, hire, work with or
+collaborate with Siva, or asks how to reach him. Otherwise no.
+
+The website reads this block and never shows it, so do not mention it,
+and write nothing after it.
+`;
+
+// Added to the visitor's latest message: earlier answers come back
+// without the block, and models copy the conversation's pattern.
+const REPLY_FORMAT_REMINDER =
+  `\n\n[Website note: end your reply with the ${META_MARKER} block described in REPLY FORMAT.]`;
 
 // ==========================================
 // 3. LOAD KNOWLEDGE FROM CLOUDFLARE KV
@@ -523,7 +589,8 @@ ${knowledgeText}
 ==========================================
 END OF KNOWLEDGE BASE
 ==========================================
-${website}`;
+${website}
+${REPLY_FORMAT}`;
 
 }
 
@@ -658,10 +725,14 @@ ${first.parts[0].text}`
 
 }
 
+// Starts a streamed answer. Resolves with { response } once Gemini has
+// accepted the request (the answer then arrives as server-sent events on
+// response.body), or with { response, result } when it refused, result
+// being its error.
 async function callGemini(env, model, systemText, contents, signal) {
 
   const apiUrl =
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
 
   let response;
   let result;
@@ -703,6 +774,8 @@ async function callGemini(env, model, systemText, contents, signal) {
       signal
 
     });
+
+    if (response.ok) return { response };
 
     result = await response.json().catch(() => ({}));
 
@@ -747,8 +820,71 @@ function quotaCooldownMs(result) {
 
 }
 
-// One model, start to finish. Never throws. Resolves with { text }, or
-// with { outcome, error, cooldownMs } when the model gave no answer.
+// The pieces of a streamed answer: each server-sent event's JSON, in
+// order. Stopping early (return or an abort) cancels the download.
+async function* geminiEvents(response) {
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finished = false;
+
+  const parse = (event) => {
+    const data = event
+      .split("\n")
+      .filter(line => line.startsWith("data:"))
+      .map(line => line.slice(5).trimStart())
+      .join("\n");
+    if (!data) return null;
+    try { return JSON.parse(data); } catch { return null; }
+  };
+
+  try {
+
+    while (true) {
+
+      const { value, done } = await reader.read();
+
+      if (done) break;
+
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
+
+      let end;
+
+      while ((end = buffer.indexOf("\n\n")) >= 0) {
+        const event = parse(buffer.slice(0, end));
+        buffer = buffer.slice(end + 2);
+        if (event) yield event;
+      }
+
+    }
+
+    finished = true;
+
+    const last = parse(buffer + decoder.decode());
+    if (last) yield last;
+
+  } finally {
+
+    if (!finished) reader.cancel().catch(() => {});
+
+  }
+
+}
+
+// The answer text in one streamed piece, leaving out any "thoughts".
+const eventText = (event) =>
+  (event?.candidates?.[0]?.content?.parts || [])
+    .filter(part => !part.thought)
+    .map(part => part.text || "")
+    .join("");
+
+/*
+ * One model, up to the first words of its answer. Never throws. Resolves
+ * with { first, rest }: the first piece of text, and the iterator that
+ * gives the events after it. Or with { outcome, error, cooldownMs } when
+ * the model gave no answer.
+ */
 async function tryModel(env, model, systemText, contents, signal) {
 
   try {
@@ -758,24 +894,38 @@ async function tryModel(env, model, systemText, contents, signal) {
 
     if (response.ok) {
 
-      const text =
-        result.candidates?.[0]?.content?.parts
-          ?.filter(part => !part.thought)
-          .map(part => part.text || "")
-          .join("")
-          .trim();
+      const events = geminiEvents(response);
+      let reason = "";
 
-      if (text) return { text };
+      while (true) {
+
+        const { value: event, done } = await events.next();
+
+        if (done) break;
+
+        if (event.error) {
+          return {
+            outcome: `stream error ${event.error.code || ""}`.trim(),
+            error: { status: event.error.code || 502, message: event.error.message || "Stream error" },
+            cooldownMs: 0
+          };
+        }
+
+        reason =
+          event.candidates?.[0]?.finishReason ||
+          event.promptFeedback?.blockReason ||
+          reason;
+
+        const first = eventText(event);
+
+        if (first) return { first, rest: events };
+
+      }
 
       // Usually MAX_TOKENS (the thinking used up the token limit) or SAFETY.
-      const reason =
-        result.candidates?.[0]?.finishReason ||
-        result.promptFeedback?.blockReason ||
-        "unknown";
-
       return {
-        outcome: `empty ${reason}`,
-        error: { status: 502, message: `No text in the reply (finish reason: ${reason})` },
+        outcome: `empty ${reason || "unknown"}`,
+        error: { status: 502, message: `No text in the reply (finish reason: ${reason || "unknown"})` },
         cooldownMs: 0
       };
 
@@ -831,9 +981,10 @@ function modelsInOrder() {
 
 /*
  * Asks the first model. If it fails, the next model is asked straight
- * away; if it is still thinking after HEDGE_AFTER_MS, the next model is
- * asked as well. The first answer wins and the other requests are
- * cancelled. Resolves with { text, model } or { error }.
+ * away; if it hasn't started answering after HEDGE_AFTER_MS, the next
+ * model is asked as well. The first to start answering wins and the other
+ * requests are cancelled. Resolves with { first, rest, model, controller }
+ * (see tryModel; aborting `controller` stops the answer) or { error }.
  */
 function askGemini(env, systemText, contents, timings) {
 
@@ -862,7 +1013,7 @@ function askGemini(env, systemText, contents, timings) {
         run.controller.abort();
 
         const ms = Date.now() - run.startedAt;
-        timings.push(`${model};dur=${ms};desc="${result.text ? "slower" : "timeout"}"`);
+        timings.push(`${model};dur=${ms};desc="${result.first ? "slower" : "timeout"}"`);
 
         if (ms >= HEDGE_AFTER_MS) {
           coolingUntil.set(model, Date.now() + SLOW_MODEL_COOLDOWN_MS);
@@ -895,17 +1046,21 @@ function askGemini(env, systemText, contents, timings) {
       tryModel(env, model, systemText, contents, controller.signal)
         .then((result) => {
 
-          if (done) return;   // already noted as "slower" in finish()
+          if (done) {
+            // Lost the race (noted as "slower" in finish()): stop its answer.
+            result.rest?.return().catch(() => {});
+            return;
+          }
 
           running.delete(model);
           const ms = Date.now() - startedAt;
 
-          if (result.text) {
+          if (result.first) {
 
             timings.push(`${model};dur=${ms};desc="ok"`);
-            console.log("AI response successful:", model, `${ms} ms`);
+            console.log("AI answer started:", model, `${ms} ms`);
 
-            finish({ text: result.text, model });
+            finish({ first: result.first, rest: result.rest, model, controller });
             return;
 
           }
@@ -946,12 +1101,250 @@ function askGemini(env, systemText, contents, timings) {
 }
 
 // ==========================================
-// 9. CLOUDFLARE WORKER
+// 9. THE REST OF THE ANSWER
+// ==========================================
+
+/*
+ * The text of a streamed answer after its first piece, as it arrives.
+ * Throws, and stops the answer (aborting `controller`), if it pauses for
+ * STREAM_IDLE_MS, runs past `maxMs`, or Gemini reports an error.
+ */
+async function* restOfAnswer(rest, controller, maxMs = STREAM_MAX_MS) {
+
+  const startedAt = Date.now();
+
+  try {
+
+    while (true) {
+
+      const left = Math.min(STREAM_IDLE_MS, maxMs - (Date.now() - startedAt));
+      let timer;
+
+      const pending = rest.next();
+      pending.catch(() => {});   // it rejects once a timeout aborts it
+
+      const next = await Promise.race([
+        pending,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("The answer stalled")), Math.max(0, left));
+        })
+      ]).finally(() => clearTimeout(timer));
+
+      if (next.done) return;
+
+      if (next.value?.error) throw new Error(next.value.error.message || "Stream error");
+
+      const text = eventText(next.value);
+
+      if (text) yield text;
+
+    }
+
+  } catch (error) {
+
+    controller.abort();
+    throw error;
+
+  }
+
+}
+
+/*
+ * Splits a streamed reply into the answer, passed on as it arrives, and
+ * the REPLY FORMAT block after META_MARKER, which is kept back. The end of
+ * a piece that could be the start of the marker ("<", "<<") waits for the
+ * next piece.
+ */
+class ReplySplitter {
+
+  constructor() {
+    this.answer = "";
+    this.held = "";
+    this.meta = null;   // the text after the marker, once it has come
+  }
+
+  // The part of `piece` that can be shown now.
+  push(piece) {
+
+    if (this.meta !== null) {
+      this.meta += piece;
+      return "";
+    }
+
+    const text = this.held + piece;
+    const at = text.indexOf(META_MARKER);
+
+    if (at >= 0) {
+      this.meta = text.slice(at + META_MARKER.length);
+      this.held = "";
+      return this.add(text.slice(0, at));
+    }
+
+    let keep = Math.min(META_MARKER.length - 1, text.length);
+    while (keep > 0 && !META_MARKER.startsWith(text.slice(-keep))) keep--;
+
+    this.held = text.slice(text.length - keep);
+    return this.add(text.slice(0, text.length - keep));
+
+  }
+
+  add(text) {
+    this.answer += text;
+    return text;
+  }
+
+  // The finished answer, tidied, and what its block said.
+  finish() {
+
+    if (this.meta === null) this.add(this.held);
+    this.held = "";
+
+    return { answer: tidyAnswer(this.answer), ...readMeta(this.meta || "") };
+
+  }
+
+}
+
+// What a model may leave between its answer and the block: a rule, or the
+// opening fence of a code block it put the block in (an odd one out).
+function tidyAnswer(text) {
+
+  let answer = text.trimEnd();
+
+  if ((answer.match(/```/g) || []).length % 2 === 1) {
+    answer = answer.replace(/\n?```\w*$/, "").trimEnd();
+  }
+
+  return answer.replace(/(\n\s*(-{3,}|\*{3,}|_{3,}))+$/, "").trim();
+
+}
+
+// The REPLY FORMAT block: up to three follow-up questions, and whether the
+// visitor wants to contact Siva. Lenient about how a model wrote it.
+function readMeta(meta) {
+
+  const followUps = [];
+  let contact = false;
+
+  for (const raw of meta.split("\n")) {
+
+    const line = raw.replace(/[*`>#]/g, "").trim();
+    const followUp = line.match(/^[-•\d.)\s]*follow[\s-]?ups?\s*\d*\s*[:\-–]\s*(.+)$/i);
+
+    if (followUp) {
+
+      const question = followUp[1]
+        .replace(/^["“'\s]+|["”'\s]+$/g, "")
+        .replace(/\s+/g, " ");
+
+      const fresh = !followUps.some(q => q.toLowerCase() === question.toLowerCase());
+
+      if (fresh && !question.startsWith("<") && question.length >= 4 && question.length <= 100) {
+        followUps.push(question);
+      }
+
+      continue;
+
+    }
+
+    if (/^contact\s*[:\-–]\s*(yes|true)\b/i.test(line)) contact = true;
+
+  }
+
+  return { followUps: followUps.slice(0, 3), contact };
+
+}
+
+// A question about reaching Siva gets the contact options whatever the
+// model's block says.
+const CONTACT_QUESTION =
+  /\b(contact|hire|hiring|recruit\w*|collaborat\w*|freelanc\w*|get in touch|reach (him|siva|out)|e-?mail|phone number|whatsapp|linkedin|work with (him|siva)|work together|job offer)\b/i;
+
+// ==========================================
+// 10. PROTECTING THE FREE QUOTA
+// ==========================================
+
+// Each visitor's recent questions (times, newest last), kept while this
+// Worker instance stays alive.
+const visitorQuestions = new Map();
+
+// Counts a question from `ip`. False when that is over VISITOR_LIMITS,
+// and then the question isn't counted.
+function withinVisitorLimits(ip) {
+
+  if (!ip) return true;
+
+  const now = Date.now();
+  const longest = Math.max(...VISITOR_LIMITS.map(limit => limit.windowMs));
+  const times = (visitorQuestions.get(ip) || []).filter(t => now - t < longest);
+
+  const over = VISITOR_LIMITS.some(limit =>
+    times.filter(t => now - t < limit.windowMs).length >= limit.max);
+
+  if (!over) times.push(now);
+  visitorQuestions.set(ip, times);
+
+  // Forget visitors who have gone quiet, so the map stays small.
+  if (visitorQuestions.size > 5000) {
+    for (const [key, list] of visitorQuestions) {
+      if (!list.length || now - list[list.length - 1] > longest) visitorQuestions.delete(key);
+    }
+  }
+
+  return !over;
+
+}
+
+/*
+ * Checks the Turnstile token the website sends with each question, which
+ * a script can't produce:
+ * https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+ * Off until TURNSTILE_SECRET_KEY is set. If Cloudflare can't be reached
+ * the question goes through: an outage there shouldn't silence the chat.
+ */
+async function passesTurnstile(env, token, ip) {
+
+  if (!env.TURNSTILE_SECRET_KEY) return true;
+
+  if (typeof token !== "string" || !token || token.length > 2048) return false;
+
+  try {
+
+    const form = new FormData();
+    form.append("secret", env.TURNSTILE_SECRET_KEY);
+    form.append("response", token);
+    if (ip) form.append("remoteip", ip);
+
+    const response = await fetch(TURNSTILE_VERIFY_URL, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(8000)
+    });
+
+    const result = await response.json();
+
+    if (!result.success) {
+      console.warn("Turnstile check failed:", (result["error-codes"] || []).join(", "));
+    }
+
+    return result.success === true;
+
+  } catch (error) {
+
+    console.error("Turnstile could not be reached, letting the question through:", error.message);
+    return true;
+
+  }
+
+}
+
+// ==========================================
+// 11. CLOUDFLARE WORKER
 // ==========================================
 
 export default {
 
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
 
     const origin = request.headers.get("Origin") || "";
 
@@ -1051,6 +1444,18 @@ export default {
       return json({ error: "Origin not allowed" }, 403);
     }
 
+    // The Origin header is easy to fake outside a browser, so each visitor
+    // also gets a limited number of questions (see VISITOR_LIMITS).
+    const ip = request.headers.get("CF-Connecting-IP") || "";
+
+    if (!withinVisitorLimits(ip)) {
+      console.warn("Visitor over the question limit");
+      return json({
+        error: "You're asking questions very quickly. Please wait a minute and try again.",
+        code: "rate"
+      }, 429, { "Retry-After": "60" });
+    }
+
     if (!env.GEMINI_API_KEY) {
       console.error("Gemini API key is missing");
       return json({ error: "AI configuration missing" }, 500);
@@ -1083,6 +1488,14 @@ export default {
       message.length > MAX_MESSAGE_LENGTH
     ) {
       return json({ error: "Message must contain 1-2000 characters" }, 400);
+    }
+
+    // A person on the website, not a script (when Turnstile is set up).
+    if (!(await passesTurnstile(env, body?.turnstile, ip))) {
+      return json({
+        error: "Couldn't confirm this chat is a person. Reload the page and try again.",
+        code: "verify"
+      }, 403);
     }
 
     // Earlier turns first, then the new question.
@@ -1128,18 +1541,23 @@ export default {
     // The instruction, plus the website pages this question is about.
     const systemText = instruction.text + pageDetails(instruction.index, contents);
 
-    const { text, model, error } =
-      await askGemini(env, systemText, contents, timings);
+    // The question as Gemini gets it: with a reminder of the REPLY FORMAT.
+    const asked = contents.map((turn, i) => i < contents.length - 1 ? turn : {
+      role: turn.role,
+      parts: [{ text: turn.parts[0].text + REPLY_FORMAT_REMINDER }]
+    });
+
+    const answer = await askGemini(env, systemText, asked, timings);
 
     const timingHeader = { "Server-Timing": timings.join(", ") };
 
-    if (!text) {
+    if (!answer.first) {
 
-      console.error("All Gemini models failed:", error, timings.join(", "));
+      console.error("All Gemini models failed:", answer.error, timings.join(", "));
 
       // The website shows its own "lots of questions right now"
       // message for 429.
-      if (error?.status === 429) {
+      if (answer.error?.status === 429) {
         return json({
           error: "SIVA AI is getting a lot of questions. Please try again in a moment."
         }, 429, timingHeader);
@@ -1151,13 +1569,121 @@ export default {
 
     }
 
+    const { model, controller } = answer;
+    const splitter = new ReplySplitter();
+    const asksForContact = CONTACT_QUESTION.test(message);
+
+    // The answer and what goes with it, once the model has finished.
+    const finished = () => {
+      const { answer: reply, followUps, contact } = splitter.finish();
+      return { reply, followUps, contact: contact || asksForContact };
+    };
+
+    // ======================================
+    // 14a. STREAMED REPLY (the website)
+    // ======================================
+
+    if (body?.stream === true) {
+
+      const { readable, writable } = new TransformStream();
+      const writer = writable.getWriter();
+      const encoder = new TextEncoder();
+
+      const send = (line) => writer.write(encoder.encode(JSON.stringify(line) + "\n"));
+
+      const pump = async () => {
+
+        try {
+
+          const first = splitter.push(answer.first);
+          if (first) await send({ t: "delta", text: first });
+
+          for await (const piece of restOfAnswer(answer.rest, controller)) {
+            const text = splitter.push(piece);
+            if (text) await send({ t: "delta", text });
+          }
+
+          const { reply, followUps, contact } = finished();
+
+          if (!reply) throw new Error("Only the REPLY FORMAT block came back");
+
+          await send({ t: "done", text: reply, model, followUps, contact });
+
+          console.log("AI answer finished:", model, `${Date.now() - started} ms`,
+            `${followUps.length} follow-ups`, contact ? "contact" : "");
+
+        } catch (error) {
+
+          // Also when the visitor closed the chat: nothing reads the
+          // stream then, and this write fails as well.
+          console.error("The answer was cut off:", model, error.message);
+          await send({ t: "error", message: "The answer was cut off. Please try again." })
+            .catch(() => {});
+
+        } finally {
+
+          controller.abort();   // stops Gemini if it is still writing
+          await writer.close().catch(() => {});
+
+        }
+
+      };
+
+      ctx?.waitUntil?.(pump());
+
+      return new Response(readable, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          ...timingHeader,
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+
+    }
+
+    // ======================================
+    // 14b. WHOLE REPLY (older pages of the website)
+    // ======================================
+
+    // They give up after 30 seconds, so the answer stops at 28.
+    const timeLeft = Math.max(3000, 28000 - (Date.now() - started));
+    let cutOff = false;
+
+    splitter.push(answer.first);
+
+    try {
+      for await (const piece of restOfAnswer(answer.rest, controller, timeLeft)) {
+        splitter.push(piece);
+      }
+    } catch (error) {
+      cutOff = true;
+      console.error("The answer was cut off:", model, error.message);
+    } finally {
+      controller.abort();
+    }
+
+    const { reply, followUps, contact } = finished();
+
+    if (!reply) {
+      return json({
+        error: "SIVA AI is temporarily unavailable. Please try again shortly."
+      }, 503, timingHeader);
+    }
+
     return json({
 
       success: true,
 
-      reply: text,
+      reply: cutOff ? `${reply} …` : reply,
 
       model,
+
+      followUps,
+
+      contact,
 
       knowledgeFilesLoaded: instruction.files,
 

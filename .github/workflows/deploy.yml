@@ -57,6 +57,7 @@ jobs:
           VITE_GOOGLE_MAPS_MAP_ID: ${{ vars.VITE_GOOGLE_MAPS_MAP_ID }}
           VITE_RECAPTCHA_SITE_KEY: ${{ vars.VITE_RECAPTCHA_SITE_KEY }}
           VITE_SIVA_AI_URL: ${{ vars.VITE_SIVA_AI_URL }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
       - run: pnpm build
       - uses: actions/upload-pages-artifact@v3
         with:

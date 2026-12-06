@@ -134,6 +134,8 @@
 .soc .soc-b a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .soc .soc-time { display: block; max-height: 0; margin-top: 0; overflow: hidden; opacity: 0; font-size: 11px; line-height: 1.3; color: var(--soc-muted); white-space: nowrap; transition: max-height .25s, opacity .25s, margin-top .25s; }
 .soc .soc-m.show-time .soc-time { max-height: 24px; margin-top: 5px; opacity: 1; }
+/* The model that wrote an answer ("via gemini-3.5-flash-lite"), under it */
+.soc .soc-model { display: block; margin: 5px 0 0 8px; font: 500 10px/1.3 'JetBrains Mono', ui-monospace, monospace; color: var(--soc-muted); letter-spacing: .02em; animation: soc-fade-up .3s both; }
 .soc .soc-note { align-self: center; flex: none; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--soc-muted); background: var(--soc-field); animation: soc-fade-up .3s both; }
 
 /* Replies arrive as Markdown (lists, bold, links to the site's pages) */
@@ -159,6 +161,36 @@
 .soc .soc-retry { display: block; width: max-content; margin-top: 8px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff; background: var(--soc-send); box-shadow: inset 2px 2px 4px rgba(255, 255, 255, .5), inset -3px -3px 6px rgba(180, 60, 20, .3); transition: transform .2s; }
 .soc .soc-retry:hover { transform: translateY(-2px); }
 .soc .soc-retry:active { transform: scale(.92); }
+
+/* Ways to reach Siva (ChatContact), under an answer about contacting him */
+.soc .soc-contact { align-self: stretch; margin-top: 8px; padding: 10px; border-radius: 20px; background: var(--soc-bot); color: var(--soc-fg); box-shadow: var(--soc-clay); animation: soc-fade-up .35s both; }
+.soc .soc-contact-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.soc .soc-cbtn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 800; line-height: 1.3; text-decoration: none; color: var(--c-fg); background: var(--c-bg); box-shadow: inset 2px 2px 4px rgba(255, 255, 255, .7), inset -3px -3px 6px rgba(0, 0, 0, .12), 0 4px 8px var(--soc-shade); transition: transform .2s; }
+.soc .soc-cbtn:nth-child(3n+1) { --c-bg: #b6f2da; --c-fg: #0c5a40; }
+.soc .soc-cbtn:nth-child(3n+2) { --c-bg: #c4e2ff; --c-fg: #0b4277; }
+.soc .soc-cbtn:nth-child(3n)   { --c-bg: #ffe9a6; --c-fg: #6b4d00; }
+.soc .soc-cbtn:hover { transform: translateY(-2px); }
+.soc .soc-cbtn:active { transform: scale(.94); }
+.soc .soc-contact-open { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 8px; padding: 8px 12px; border-radius: 14px; font-size: 13px; font-weight: 800; color: var(--soc-fg); background: var(--soc-field); box-shadow: inset 2px 2px 4px var(--soc-shade), inset -2px -2px 4px var(--soc-light); transition: transform .2s; }
+.soc .soc-contact-open:hover { transform: translateY(-1px); }
+.soc .soc-contact-open:active { transform: scale(.97); }
+.soc .soc-cform { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.soc .soc-cfield { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 12px; border-radius: 14px; font: inherit; font-size: 13px; line-height: 1.4; color: var(--soc-fg); background: var(--soc-field); box-shadow: inset 2px 2px 5px var(--soc-shade), inset -2px -2px 4px var(--soc-light); cursor: text; }
+.soc textarea.soc-cfield { min-height: 66px; resize: vertical; white-space: pre-wrap; overflow-wrap: anywhere; }
+.soc .soc-cfield::placeholder { color: var(--soc-muted); opacity: 1; }
+.soc .soc-cfield:focus-visible { outline: 2px solid var(--soc-dot); outline-offset: 0; }
+.soc .soc-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.soc .soc-cform-row { display: flex; justify-content: flex-end; gap: 6px; }
+.soc .soc-cform-cancel { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--soc-muted); }
+.soc .soc-cform-cancel:hover { color: var(--soc-fg); }
+.soc .soc-cform-send { display: inline-flex; align-items: center; gap: 5px; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff; background: var(--soc-send); box-shadow: inset 2px 2px 4px rgba(255, 255, 255, .5), inset -3px -3px 6px rgba(180, 60, 20, .3); transition: transform .2s; }
+.soc .soc-cform-send:hover { transform: translateY(-2px); }
+.soc .soc-cform-send:disabled { opacity: .6; cursor: progress; transform: none; }
+.soc .soc-contact-err { margin: 0; padding: 6px 10px; border-radius: 12px; font-size: 12px; color: var(--soc-err-fg); background: var(--soc-err); }
+.soc .soc-contact-done { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; font-weight: 800; color: #2f9e6f; }
+
+/* Turnstile (turnstile.js): empty unless Cloudflare asks for its checkbox */
+.soc .soc-ts { display: flex; justify-content: center; padding: 0 14px; }
 
 /* Quick question chips */
 .soc .soc-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; transition: opacity .3s; }
@@ -232,7 +264,8 @@
   .soc .soc-chips { padding: 0 12px 8px; }
   .soc .soc-chip { padding: 5px 10px; font-size: 12px; }
   .soc .soc-form { margin: 0 10px 10px; }
-  .soc .soc-input { font-size: 16px; } /* stops iOS zooming in */
+  .soc .soc-input, .soc .soc-cfield { font-size: 16px; } /* stops iOS zooming in */
+  .soc .soc-ts { padding: 0 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
