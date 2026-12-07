@@ -1,11 +1,12 @@
 name: Update SIVA AI's website pages
 
 # After a push to main that changes the site, rebuilds website-pages.json
-# (what the chat assistant knows about the site's pages, made by
-# scripts/siva-ai-website-pages.mjs) and puts it in the chat Worker's KV
-# namespace, so the assistant knows about new rides, vlogs and posts within
-# 5 minutes. The other knowledge files are written by hand and stay private:
-# this leaves them alone.
+# (the site's pages, plus src/data/sivaAiFacts.js for what no page shows,
+# made by scripts/siva-ai-website-pages.mjs) and puts it in the chat
+# Worker's KV namespace, so the assistant knows about new rides, vlogs,
+# posts and facts within 5 minutes. The website's data is the assistant's
+# only source, apart from one private file edited by hand in KV
+# (gadgets-and-technology.json), which this leaves alone.
 #
 # Needs, in Settings → Secrets and variables → Actions:
 #   secret    CLOUDFLARE_API_TOKEN         an API token with the permission

@@ -1,9 +1,12 @@
 /*
  * The website's content for SIVA AI, the chat assistant: one entry per page
  * or section, with its link, a one-line summary and the text a visitor sees
- * there. The chat's Cloudflare Worker (cloudflare/siva-ai/worker.js) reads it
- * from its KV store as website-pages.json, so its answers can go into detail
- * and link to the page they talk about.
+ * there, plus (as `about_siva`) src/data/sivaAiFacts.js, what the assistant
+ * knows that no page shows. The chat's Cloudflare Worker
+ * (cloudflare/siva-ai/worker.js) reads it from its KV store as
+ * website-pages.json, so its answers can go into detail and link to the page
+ * they talk about. Apart from one private file in KV, it is all the
+ * assistant knows about Siva: the website's data is its only source.
  *
  *   pnpm siva-ai:pages [out.json]
  *
@@ -441,6 +444,7 @@ async function garagePages(load) {
 async function buildWebsitePages(load) {
   const cfg = (await load('/src/data/config.json')).default
   const gallery = (await load('/src/data/gallery.json')).default
+  const facts = (await load('/src/data/sivaAiFacts.js')).default
 
   const pages = [
     ...homePages(cfg),
@@ -460,6 +464,8 @@ async function buildWebsitePages(load) {
     last_compiled: new Date().toISOString().slice(0, 10),
     source: `Made from ${SITE} by pnpm siva-ai:pages. Links must start with ${SITE}.`,
     pages: pages.map((p) => ({ ...p, text: p.text.split('\n') })),
+    // What the pages don't show (src/data/sivaAiFacts.js), as it is.
+    about_siva: facts,
   }
 }
 
@@ -480,7 +486,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     for (const p of data.pages) {
       console.log(`${String(p.text.join('\n').length).padStart(5)}  ${p.url.replace(SITE, '') || '/'}  ${p.title}`)
     }
-    console.log(`\n${data.pages.length} pages, ${(json.length / 1024).toFixed(0)} KB → ${out}`)
+    console.log(`\n${data.pages.length} pages and ${Object.keys(data.about_siva).length} topics from sivaAiFacts.js, ${(json.length / 1024).toFixed(0)} KB → ${out}`)
     console.log('Put its contents in Cloudflare KV (SIVA_KNOWLEDGE) under the key website-pages.json.')
   } finally {
     await server.close()
