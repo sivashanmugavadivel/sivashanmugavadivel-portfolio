@@ -64,13 +64,13 @@ const TOTAL_TIMEOUT_MS = 25000;
 
 // Once an answer is streaming: how long it may pause between pieces, and
 // how long it may take in all, before it is cut off.
-const STREAM_IDLE_MS = 15000;
+const STREAM_IDLE_MS = 10000;
 const STREAM_MAX_MS = 60000;
 
 // If a model hasn't started answering after this long, the next model is
 // asked as well, and whichever starts first is used. A model that fails
 // is replaced by the next one straight away.
-const HEDGE_AFTER_MS = 6000;
+const HEDGE_AFTER_MS = 4000;
 
 // How long a model is moved to the back of the list after it was
 // overloaded (5xx) or too slow, so the next questions don't wait for it.
@@ -1140,8 +1140,20 @@ async function* restOfAnswer(rest, controller, maxMs = STREAM_MAX_MS) {
   } catch (error) {
 
     controller.abort();
+    error.byModel = true;   // not the visitor leaving: see modelLetDown()
     throw error;
 
+  }
+
+}
+
+// A model whose answer stalled or broke off partway goes to the back of
+// the list for a while: the website asks again, and that should go to
+// another model.
+function modelLetDown(model, error) {
+
+  if (error?.byModel) {
+    coolingUntil.set(model, Date.now() + SLOW_MODEL_COOLDOWN_MS);
   }
 
 }
@@ -1612,7 +1624,7 @@ export default {
 
           const { reply, followUps, contact } = finished();
 
-          if (!reply) throw new Error("Only the REPLY FORMAT block came back");
+          if (!reply) throw Object.assign(new Error("Only the REPLY FORMAT block came back"), { byModel: true });
 
           await send({ t: "done", text: reply, model, followUps, contact });
 
@@ -1624,6 +1636,7 @@ export default {
           // Also when the visitor closed the chat: nothing reads the
           // stream then, and this write fails as well.
           console.error("The answer was cut off:", model, error.message);
+          modelLetDown(model, error);
           await send({ t: "error", message: "The answer was cut off. Please try again." })
             .catch(() => {});
 
@@ -1668,6 +1681,7 @@ export default {
     } catch (error) {
       cutOff = true;
       console.error("The answer was cut off:", model, error.message);
+      modelLetDown(model, error);
     } finally {
       controller.abort();
     }

@@ -48,6 +48,10 @@ const GIF_FADE_MS = 150 // .soc-gif opacity
 const HOP_MS = 950 // .soc-char.is-hop
 const CLEAR_MS = 300 // .soc-msgs.is-clearing
 const WELCOME_DELAY_MS = 500
+// A question that failed quicker than this is asked once more by itself;
+// one that took longer has kept the visitor waiting enough.
+const ASK_AGAIN_WITHIN_MS = 15_000
+const now = () => Date.now()
 const AFTER_CLEAR_DELAY_MS = 350
 
 const timeFormat = new Intl.DateTimeFormat(undefined, {
@@ -396,6 +400,7 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
 
     try {
       let reply
+      const askedAt = now()
       for (let attempt = 1; ; attempt++) {
         const turnstile = await turnstileRef.current?.take(controller.signal)
         if (controller.signal.aborted) return
@@ -403,8 +408,21 @@ export default function ChatBot({ open, onOpenChange, greet = false }) {
           reply = await askSivaAI(text, previous, { signal: controller.signal, turnstile, onText })
           break
         } catch (err) {
-          // A token that didn't pass (expired, say) gets one more try with a fresh one.
-          if (attempt === 1 && err instanceof ChatError && err.code === 'verify' && !streamed) continue
+          const code = err instanceof ChatError ? err.code : ''
+          if (attempt === 1) {
+            // A token that didn't pass (expired, say) gets one more try with a fresh one.
+            if (code === 'verify' && !streamed) continue
+            // Google's AI is overloaded at times. An answer that stopped
+            // partway, or a quick "unavailable", is asked for once more
+            // (the Worker then tries another model first) before an error shows.
+            if (code === 'cutoff' || (code === 'busy' && now() - askedAt < ASK_AGAIN_WITHIN_MS)) {
+              if (streamed) {
+                streamed = false
+                setMessages((ms) => ms.filter((m) => m.id !== replyId))
+              }
+              continue
+            }
+          }
           throw err
         }
       }

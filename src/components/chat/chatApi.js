@@ -27,7 +27,7 @@ const HISTORY_MAX_TURNS = 10
 const HISTORY_MAX_CHARS = 6000
 
 // Until the answer starts, and then between its pieces (the Worker cuts an
-// answer off itself after 15 seconds without a piece).
+// answer off itself after 10 seconds without a piece).
 const TIMEOUT_MS = 30_000
 const IDLE_MS = 20_000
 
@@ -38,7 +38,9 @@ const UNAVAILABLE = 'The AI Assistant is temporarily unavailable. Please try aga
 
 /* An error whose message is safe to show. `code` is 'rate' (this visitor
    asked too many questions), 'verify' (the Turnstile check failed: a fresh
-   token may pass) or ''. */
+   token may pass), 'cutoff' (the answer stopped partway), 'busy' (no
+   answer: Google's AI is overloaded at times, and asking again often
+   works) or ''. */
 export class ChatError extends Error {
   constructor(message, code = '') {
     super(message)
@@ -110,17 +112,17 @@ async function readStream(res, onText, keepWaiting) {
           onText?.(text)
         } else if (event.t === 'done') {
           const final = typeof event.text === 'string' && event.text.trim() ? event.text : text
-          if (!final.trim()) throw new ChatError(UNAVAILABLE)
+          if (!final.trim()) throw new ChatError(UNAVAILABLE, 'busy')
           return reply(final, event)
         } else if (event.t === 'error') {
-          throw new ChatError(typeof event.message === 'string' && event.message ? event.message : CUT_OFF)
+          throw new ChatError(typeof event.message === 'string' && event.message ? event.message : CUT_OFF, 'cutoff')
         }
       }
     }
   } finally {
     reader.cancel().catch(() => {})
   }
-  throw new ChatError(CUT_OFF) // the stream ended without 'done'
+  throw new ChatError(CUT_OFF, 'cutoff') // the stream ended without 'done'
 }
 
 /**
@@ -151,7 +153,7 @@ export async function askSivaAI(message, previous, { signal, turnstile, onText }
   let started = false
   const fail = (err) => {
     if (err instanceof ChatError || signal?.aborted) return err
-    if (started) return new ChatError(CUT_OFF)
+    if (started) return new ChatError(CUT_OFF, 'cutoff')
     return new ChatError(timedOut ? TOO_SLOW : OFFLINE)
   }
 
@@ -188,7 +190,7 @@ export async function askSivaAI(message, previous, { signal, turnstile, onText }
     // The Worker's 400 messages ("Message must contain 1-2000 characters") are
     // written for people; anything else is an internal detail.
     if (res.status === 400 && typeof data?.error === 'string') throw new ChatError(data.error)
-    throw new ChatError(UNAVAILABLE)
+    throw new ChatError(UNAVAILABLE, 'busy')
   } catch (err) {
     throw fail(err)
   } finally {
