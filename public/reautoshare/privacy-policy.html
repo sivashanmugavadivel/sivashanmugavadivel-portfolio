@@ -31,76 +31,127 @@
     <img src="/reautoshare/app-icon.png" alt="" width="64" height="64">
     <h1>REAutoShare Privacy Policy</h1>
   </header>
-  <p class="muted">Last updated: 18 December 2026</p>
+  <p class="muted">Last updated: 30 December 2026</p>
 
   <div class="card">
     <p>REAutoShare is an app by SIVA SHANMUGA VADIVEL. It puts your phone's maps, music, calls and ride information on
     the Tripper Dash of your motorcycle. This policy says what the app uses, what leaves your phone, and why.</p>
   </div>
 
-  <h2>1. No account, no server, no ads</h2>
-  <p>REAutoShare has no account and no server of its own. It shows no ads and contains no analytics or tracking tools.
-  We never receive your rides, contacts, calls, messages, location or anything else from the app.</p>
+  <h2>1. No account, no ads, no tracking</h2>
+  <p>REAutoShare has no account. It shows no ads and contains no analytics or tracking tools. It has one server of its
+  own, a relay for group rides (Ride together). The relay passes sealed messages between the phones of the riders in a
+  ride. It can't open them and keeps nothing. So we can't read your rides, contacts, calls, messages, location or
+  anything else from the app.</p>
 
   <h2>2. What stays on your phone</h2>
   <p>These are kept only on your phone, inside the app, and are left out of Android's backups:</p>
   <ul>
     <li>Your settings, and the bike's Wi-Fi password and your route key (both stored encrypted).</li>
-    <li><strong>Your rides:</strong> the trail, speed, distance and times, and the phone's battery and temperature during
-      the ride.</li>
+    <li><strong>Your rides:</strong> the trail, speed, distance and times, and the phone's battery and temperature
+      during the ride.</li>
     <li><strong>Ride costs:</strong> mileage, fuel price, fill-ups and other costs you type in.</li>
-    <li><strong>Crash alert:</strong> the emergency contacts you choose (name and number), and each hard jolt during a
-      ride, kept for 30 days (time, place and the motion sensor readings from 1 second before to 2 seconds after).</li>
+    <li><strong>Crash alert:</strong> each hard jolt during a ride, kept for 30 days (time, place and the motion sensor
+      readings from 1 second before to 2 seconds after). It only watches, and sends nothing unless you are in a group
+      ride (see part 3).</li>
+    <li><strong>Group rides:</strong> the other riders' names and places during the ride, kept with your ride.</li>
     <li>The last song played (title, artist, cover and app), to show and replay it.</li>
-    <li>A photo you choose for the start screen, through Android's photo picker.</li>
-    <li>Error reports, if the app stops with an error.</li>
+    <li><strong>Photos you choose through Android's photo picker:</strong> behind the dash, for the start screen, and as
+      your mark on the map.</li>
+    <li><strong>Your profile</strong>, if you fill it in: your name, a photo of you, date of birth, blood group, phone,
+      address, allergies, conditions and medicines, your licence and its classes of vehicle, your motorcycle and its
+      plate, chassis and engine numbers, its insurance, papers and service, and pictures of your papers. All of it is
+      encrypted with a key kept in the phone's own keystore. Its reminders are worked out on the phone. Forget my
+      profile deletes it. To open DigiLocker or mParivahan from your licence and RC cards, the app checks only whether
+      those two apps are installed; it can't see your other apps.</li>
+    <li><strong>Error reports</strong>, if the app stops with an error, and a log of what the app did, kept for 30 days:
+      connections, settings you changed, errors, and how the pictures reached the dash. It can name riders in your group
+      and places you rode to. The Wi-Fi's name and password, phone numbers and messages are never in it.</li>
   </ul>
-  <p>These leave the phone only when you share them yourself (a GPX or CSV file, or a report). Uninstalling the app
-  deletes all of them.</p>
+  <p>These leave the phone only when you share them yourself (a GPX or CSV file, a picture, GIF or video of a ride, a
+  ride's stats over your own clip, or a report). Uninstalling the app deletes all of them.</p>
+  <p>A ride's picture, GIF or video is made on the phone and goes only to the app you share it with. One you save goes
+  to your Pictures or Movies folder, outside the app, and stays there until you delete it. It shows the day but not the
+  time of day, and leaves 300 m off each end of the ride unless you turn that off.</p>
+  <p>A clip you pick for a ride's stats is read on the phone, where it is, and isn't copied or sent. The video, green
+  screen or pictures made from it go only to the app you share them with, or to your Movies or Download folder when you
+  save them, and stay there until you delete them.</p>
 
   <h2>3. What leaves your phone, and to whom</h2>
   <ul>
     <li><strong>Your bike's dash.</strong> The app joins the dash's own Wi-Fi and sends it pictures and ride information
       (speed, next turn, music, caller name). While you share your screen, the dash shows everything on your screen.
       This goes only to your bike's dash.</li>
+    <li><strong>The other riders of a group ride</strong>, only when you start or join one (Ride together): your name,
+      the ride's name and your place during the ride, the route the leader shares, a wait you ask for, and after a fall
+      crash alert's countdown and that you need help. All of it is sealed on your phone with the ride's own key
+      (end-to-end encrypted), which only the ride's invite carries. It goes through REAutoShare's relay, which runs on
+      Cloudflare (<a href="https://www.cloudflare.com">cloudflare.com</a>). The relay can't open it and keeps nothing.
+      Like any website, it sees your internet address and the number of the ride.</li>
     <li><strong>Open-Meteo</strong> (<a href="https://open-meteo.com">open-meteo.com</a>), for the rain forecast: places
       rounded to about 1 km, where you are and along a planned ride. No key or account is sent.</li>
+    <li><strong>Photon by komoot</strong> (<a href="https://photon.komoot.io">photon.komoot.io</a>), when you search a
+      place: the words you typed, and where you are rounded to about 1 km so near places come first; and a spot you type
+      as coordinates or choose on the map, to name what it is near, or the area a ride set off from. No key or account
+      is sent.</li>
+    <li><strong>Your phone's own address search</strong>, which on most phones is Google's: the name and address of a
+      place you share from Google Maps when the link doesn't say where it is; and, when Photon doesn't answer, the words
+      you typed, with an area of about 55 km to each side of where you are, rounded to about 1 km. No key or account is
+      sent by the app.</li>
+    <li><strong>Valhalla</strong>, run by FOSSGIS e.V. (<a href="https://www.fossgis.de">fossgis.de</a>), when you plan
+      a ride or navigate: its start and destination, and a new start when you leave the route; and when you follow a GPX
+      route, its points, to match them to the roads. A GPX file is otherwise read on your phone and nothing else in it
+      is sent. When you follow a route shared from Google Maps, its stops and the points it was dragged through. For a
+      joined ride, the two ends of each stretch you rode without recording, and of the way from where you set off, to
+      draw its road. No key or account is sent.</li>
+    <li><strong>Google</strong>, only when you share or paste a short Google Maps link (maps.app.goo.gl): the link is
+      opened, without following it, to read the longer link it leads to, as a browser would. Nothing else is sent with
+      it.</li>
     <li><strong>OpenRouteService</strong> (<a href="https://openrouteservice.org">openrouteservice.org</a>), only if you
-      add your own free key: the start and destination of a ride you plan, and the words of a place search.</li>
+      add your own free key and the free route server can't answer: the same start and destination, or the words of a
+      search.</li>
     <li><strong>OpenFreeMap</strong> (<a href="https://openfreemap.org">openfreemap.org</a>), for map pictures while the
-      map is open. Like any website, it sees your internet address and, from the map pictures it sends, roughly where
-      you are.</li>
+      map is open, and for the place names and the map of a ride's area when you share it. Like any website, it sees
+      your internet address and, from the map pictures it sends, roughly where you are.</li>
+    <li><strong>Terrain Tiles on Amazon Web Services</strong>
+      (<a href="https://registry.opendata.aws/terrain-tiles">registry.opendata.aws</a>), only when you share a ride with
+      the Terrain background: the height tiles of the ride's area. Like any website, it sees your internet address and,
+      from the tiles, roughly where the ride was.</li>
+    <li><strong>EOX IT Services</strong> (<a href="https://cloudless.eox.at">cloudless.eox.at</a>), only when you share
+      a ride with the Satellite background: the pictures from space of the ride's area, in the same way.</li>
     <li><strong>Google</strong>, only when you share a short Google Maps link to the app, to find the place it points
       to.</li>
   </ul>
-  <p>These services receive what is needed to answer each request. The app keeps a planned ride in memory only, until
-  10 minutes after you arrive. Their own privacy policies apply to what they receive. All of these connections are
+  <p>These services receive what is needed to answer each request. The app keeps a planned ride in memory only, until 10
+  minutes after you arrive. Their own privacy policies apply to what they receive. All of these connections are
   encrypted (HTTPS).</p>
-  <ul>
-    <li><strong>Crash alert calls</strong> (only if you turn crash alert on and add emergency contacts): if it finds what
-      looks like a fall and you don't cancel its countdown, the app calls your emergency contacts from your phone. These
-      are normal phone calls; the app sends them nothing else.</li>
-  </ul>
 
   <h2>4. Permissions and why the app asks</h2>
   <ul>
     <li><strong>Location:</strong> speed, rides, the map, the rain forecast and finding the bike's Wi-Fi.</li>
     <li><strong>Nearby Wi-Fi and network:</strong> to find and join the bike's Wi-Fi while your mobile data keeps
       working.</li>
-    <li><strong>Phone:</strong> to see that a call is ringing, answer it, end it, call the contact you pick, and call your
-      emergency contacts after a fall.</li>
-    <li><strong>Contacts:</strong> to list your starred contacts, show callers' names and let you pick emergency contacts.
-      The app does not read your call log or your messages.</li>
+    <li><strong>Nearby devices (Bluetooth):</strong> to show which of your devices, such as a helmet intercom, are
+      connected to the phone, with their batteries, and to warn you when one runs low or disconnects on a ride. The app
+      does not search for devices. Their names, your choices for them and where one last disconnected stay on your
+      phone.</li>
+    <li><strong>Phone:</strong> to see that a call is ringing, answer it, end it, and call the contact you pick.</li>
+    <li><strong>Contacts:</strong> to list your starred contacts and show callers' names. The app does not read your
+      call log or your messages.</li>
+    <li><strong>Camera:</strong> only when you scan a group ride's QR code. The code is read on your phone, and no
+      picture is kept or sent.</li>
     <li><strong>Notification access:</strong> to read the music controls, the phone app's call notification (for the
-      caller's name) and Google Maps' navigation notification (for the next turn). No other notifications are read.</li>
+      caller's name), Google Maps' navigation notification (for the next turn) and the music app's own notification (to
+      press its button when you press play, pause, next or previous, if the app needs it). No other notifications are
+      read.</li>
     <li><strong>Screen sharing:</strong> Android asks every time. It sends your screen to the dash only.</li>
-    <li><strong>Display over other apps and usage access:</strong> only to turn the screen sideways while Google Maps is
-      in front.</li>
+    <li><strong>Display over other apps and usage access:</strong> only to see which app is in front, to turn the screen
+      sideways while Google Maps is in front and to stop sharing when you leave it. Nothing from this is kept.</li>
     <li><strong>Do Not Disturb access:</strong> only to turn on and off the app's own "Riding (REAutoShare)" rule.</li>
-    <li><strong>Accessibility service</strong> (map zoom, off until you turn it on): only to make a two-finger pinch when
-      you push the joystick left or right while sharing. It cannot read your screen and collects nothing.</li>
-    <li><strong>Notifications and running in the background:</strong> to keep the dash connected and show that it
-      is.</li>
+    <li><strong>Accessibility service</strong> (map zoom, off until you turn it on): only to make a two-finger pinch
+      when you push the joystick left or right while sharing. It cannot read your screen and collects nothing.</li>
+    <li><strong>Notifications and running in the background:</strong> to keep the dash connected and show that it is,
+      and to remind you of dates in your profile, also after the phone restarts.</li>
   </ul>
 
   <h2>5. Children</h2>
