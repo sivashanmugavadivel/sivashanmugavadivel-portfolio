@@ -160,7 +160,7 @@ function aboutPages(cfg) {
     )),
   )
 
-  const STATUS = { beta: 'Beta', development: 'In Development' }
+  const STATUS = { beta: 'Beta', development: 'In Development', play_testing: 'Testing on Play Store' }
   const phases = development.phases || []
   const devPage = page('About', `Apps Siva is building: ${txt(development.heading)}`, '/about',
     `Apps and projects Siva is building: ${(development.items || []).map((i) => txt(i.title)).join(', ')}.`,

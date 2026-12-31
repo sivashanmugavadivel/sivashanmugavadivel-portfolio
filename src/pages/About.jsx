@@ -724,6 +724,9 @@ const STATUS_CONFIG = {
 /* ── Shared dev helpers ── */
 const isPulsing = s => s === 'development' || s === 'testing' || s === 'play_testing'
 
+// Table columns: icon, project, platform, phase, status, chevron. The phase bar gives way first on tablets.
+const DEV_COLUMNS = '44px minmax(110px, 1fr) 80px minmax(120px, 200px) 176px 36px'
+
 const DEV_STYLES = `
   @keyframes devPulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.35;transform:scale(1.6)} }
   @keyframes devFill  { from{width:0%} to{width:var(--fill-w)} }
@@ -731,14 +734,14 @@ const DEV_STYLES = `
   @keyframes devShine { 0%{left:-60%} 100%{left:120%} }
 
   /* Mobile: show mobile row, hide desktop row + table header */
-  @media (max-width: 639px) {
+  @media (max-width: 767px) {
     .dev-table-header { display: none !important; }
     .dev-row-desktop  { display: none !important; }
     .dev-row-mobile   { display: flex !important; }
   }
 
   /* Desktop: show desktop row, hide mobile row */
-  @media (min-width: 640px) {
+  @media (min-width: 768px) {
     .dev-row-desktop { display: grid !important; }
     .dev-row-mobile  { display: none !important; }
   }
@@ -869,7 +872,7 @@ function DevelopmentSection() {
             className="dev-table-header"
             initial={{ opacity: 0 }} whileInView={{ opacity: 1 }}
             viewport={{ once: false }} transition={{ duration: 0.4, delay: 0.3 }}
-            style={{ display: 'grid', gridTemplateColumns: '44px 1fr 120px 200px 130px 36px',
+            style={{ display: 'grid', gridTemplateColumns: DEV_COLUMNS,
               gap: 16, padding: '10px 24px',
               background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)' }}
           >
@@ -910,7 +913,7 @@ function DevelopmentSection() {
                         : isOpen ? `${p.iconBg}08` : 'transparent',
                     }}
                     transition={{ duration: 0.18 }}
-                    style={{ display: 'grid', gridTemplateColumns: '44px 1fr 120px 200px 130px 36px',
+                    style={{ display: 'grid', gridTemplateColumns: DEV_COLUMNS,
                       gap: 16, padding: '14px 24px', cursor: 'pointer', alignItems: 'center',
                       position: 'relative', overflow: 'hidden' }}
                   >

@@ -1137,6 +1137,68 @@
         ]
       },
       {
+        "title": "REAutoShare",
+        "tagline": "Your phone. On your dash.",
+        "desc": "REAutoShare puts your phone on the round Tripper Dash of your motorcycle, worked with the joystick by the left grip: Google Maps or its own map with turn-by-turn directions, calls, music, speed and the rain ahead. On the phone it records your rides, plans a trip around the rain, works out what each ride costs and shows friends on a group ride where everyone is. Made for the Himalayan 450, Guerrilla 450 and Bear 650. No account and no ads. It is an independent app, not made or endorsed by Royal Enfield.",
+        "status": "play_testing",
+        "currentPhase": 4,
+        "iconBg": "#ea580c",
+        "icon": "reautoshare/app-icon.png",
+        "iconEmoji": "🏍️",
+        "platform": "Android",
+        "tags": [
+          "Kotlin",
+          "Jetpack Compose",
+          "OpenStreetMap",
+          "Media3",
+          "Cloudflare Workers"
+        ],
+        "link": "",
+        "buttons": [
+          {
+            "note": "Want to try it? First join the tester group with the Gmail you use on the Play Store.",
+            "label": "Join the tester group",
+            "url": "https://groups.google.com/g/reautoshare-testers/about",
+            "variant": "primary"
+          },
+          {
+            "note": "Then become a tester with the same account and install it. Only in India for now, Android 10 or later.",
+            "label": "Become a tester",
+            "url": "https://play.google.com/apps/testing/com.siva.reautoshare",
+            "variant": "outline"
+          }
+        ]
+      },
+      {
+        "title": "AudioShare",
+        "tagline": "Listen together, talk along.",
+        "desc": "AudioShare turns a group of phones into one shared sound. One phone plays the music, everyone else hears it on their own phone and headphones, and you can all talk over it while the music lowers itself. Connect over Wi-Fi, a hotspot, Wi-Fi Direct, Bluetooth or the internet, and join by scanning a QR code. In Music Aura, everyone takes turns playing a song. Rooms are encrypted, and there are no accounts and no servers in between.",
+        "status": "play_testing",
+        "currentPhase": 4,
+        "iconBg": "#8b5cf6",
+        "icon": "appshare/app-icon.png",
+        "iconEmoji": "🎧",
+        "platform": "Android",
+        "tags": [
+          "Kotlin",
+          "Jetpack Compose",
+          "Opus",
+          "Wi-Fi Direct",
+          "Bluetooth",
+          "LiteRT",
+          "CameraX"
+        ],
+        "link": "",
+        "buttons": [
+          {
+            "note": "Want to test it? Send me the Gmail you use on the Play Store and I'll add you. Android 10 or later.",
+            "label": "Ask to join the test",
+            "url": "/contact",
+            "variant": "outline"
+          }
+        ]
+      },
+      {
         "title": "Financial IQ",
         "tagline": "Your AI-powered personal finance assistant",
         "desc": "An AI-powered personal finance app that tracks expenses, analyzes spending, optimizes loans and credit cards, and provides smart insights to improve your financial health.",
